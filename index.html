@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Learning Heart · Status</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
+  <script type="module" src="dashboard.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">DAILY LEARNING HEART</p><h1 id="heading">Trạng thái vận hành</h1><p id="subtitle"></p></div>
+      <div class="actions"><a id="stats" hidden></a><button id="language" type="button">English</button></div>
+    </header>
+    <div class="panels">
+      <section><h2 id="app-title"></h2><dl id="app-data"></dl></section>
+      <section><h2 id="source-title"></h2><dl id="source-data"></dl></section>
+      <section><h2 id="run-title"></h2><dl id="run-data"></dl></section>
+      <section id="slo"><h2 id="slo-title"></h2><p id="slo-note"></p><dl id="slo-data"></dl><details><summary id="history-title"></summary><table><thead><tr><th id="date-title" scope="col"></th><th id="lesson-title" scope="col"></th><th id="evidence-title" scope="col"></th></tr></thead><tbody id="history"></tbody></table></details></section>
+    </div>
+  </main>
+  <iframe title="Quiz validation" id="validator" sandbox="allow-scripts" src="validate.html" hidden></iframe>
+</body>
+</html>

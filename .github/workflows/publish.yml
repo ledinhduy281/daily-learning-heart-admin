@@ -1,0 +1,57 @@
+name: Monitor and deploy admin status
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '47,56 23 * * *'
+    - cron: '11,22,37,55 0 * * *'
+    - cron: '16 1 * * *'
+    - cron: '13,36,52 2 * * *'
+    - cron: '9,39 3 * * *'
+    - cron: '17 5,11 * * *'
+concurrency:
+  group: admin-publication
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test
+      - run: node collect.mjs
+      - name: Persist status history
+        run: |
+          git add history.json
+          if git diff --staged --quiet; then exit 0; fi
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "chore: observe production status"
+          git push origin HEAD:main
+      - name: Stage public status assets
+        run: |
+          mkdir site
+          cp index.html validate.html style.css config.js monitor.mjs dashboard.mjs history.json site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
