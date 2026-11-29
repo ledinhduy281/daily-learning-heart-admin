@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 6
     permissions:
       contents: write
+    outputs:
+      slo_misses: ${{ steps.slo.outputs.misses }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,13 +37,46 @@ jobs:
           if git diff --staged --quiet; then exit 0; fi
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "chore: observe production status"
           git push origin HEAD:main
+      - name: Find observed SLO misses
+        id: slo
+        run: |
+          misses=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { recentSloMisses } from "./monitor.mjs"; console.log(recentSloMisses(JSON.parse(readFileSync("history.json","utf8")),new Date()).join(" "));')
+          printf 'misses=%s\n' "$misses" >> "$GITHUB_OUTPUT"
       - name: Stage public status assets
         run: |
           mkdir site
-          cp index.html validate.html style.css config.js monitor.mjs dashboard.mjs charts.mjs history.json site/
+          cp index.html usage.html validate.html style.css config.mjs monitor.mjs dashboard.mjs charts.mjs usage.mjs usage-client.mjs history.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+  alert:
+    needs: build
+    if: needs.build.outputs.slo_misses != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MISSES: ${{ needs.build.outputs.slo_misses }}
+    steps:
+      - name: Open one issue per observed SLO miss
+        run: |
+          titles=$(gh issue list --state all --limit 100 --json author,title --jq '.[] | select(.author.login == "app/github-actions" or .author.login == "github-actions[bot]") | .title')
+          for miss in $MISSES; do
+            date=${miss%:*}
+            kind=${miss#*:}
+            title="SLO miss: $kind ($date VN)"
+            if printf '%s\n' "$titles" | grep -Fxq "$title"; then continue; fi
+            case "$kind" in
+              lesson) deadline=07:30 ;;
+              evidence) deadline=10:00 ;;
+              *) exit 1 ;;
+            esac
+            gh issue create --assignee "$GITHUB_REPOSITORY_OWNER" --title "$title" \
+              --body "The $kind publication missed the $deadline Vietnam-time SLO on $date. [Status dashboard](https://ledinhduy281.github.io/daily-learning-heart-admin/#slo) · [Monitor run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          done
   deploy:
     needs: build
     runs-on: ubuntu-latest

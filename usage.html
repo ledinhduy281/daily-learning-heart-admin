@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Số liệu sử dụng · Daily Learning Heart</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="usage.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">DAILY LEARNING HEART</p><h1 id="usage-heading">Số liệu sử dụng</h1><p id="usage-intro"></p></div>
+      <div class="actions"><a id="public-status" href="./#usage"></a><button id="usage-language" type="button">English</button></div>
+    </header>
+    <section>
+      <h2 id="usage-section"></h2>
+      <p id="usage-message" role="status"></p>
+      <form id="request-link" class="usage-form" method="post" hidden>
+        <label for="email" id="email-label"></label>
+        <input id="email" type="email" autocomplete="email" required>
+        <button id="send-link" type="submit"></button>
+      </form>
+      <button id="sign-out" type="button" hidden></button>
+      <div id="usage-charts" class="panels"></div>
+    </section>
+  </main>
+</body>
+</html>

@@ -13,7 +13,7 @@ const vi = {
   gap:"Không ghi nhận trích đoạn có giấy phép", pass:"Đạt mục tiêu", fail:"Không đạt mục tiêu", incomplete:"Chưa đủ dữ liệu",
   primary_source:"Nguồn chính", teaching:"Bài giảng", excerpts:"Trích đoạn",
   overview:"Tổng quan", usage:"Sử dụng", pages:"Triển khai Pages", usageNote:"Số liệu sử dụng chỉ có trên trang riêng dành cho chủ tài khoản, nếu được cấu hình.",
-  usageUnconfigured:"Trang số liệu riêng chưa được cấu hình.", noChartData:"Chưa có dữ liệu để vẽ biểu đồ.",
+  noChartData:"Chưa có dữ liệu để vẽ biểu đồ.",
   appTimeline:"Trạng thái bài học và evidence", quizTrend:"Số bộ quiz theo ngày", stored:"Đã lưu", valid:"Hợp lệ",
   sourceTrend:"Số bản ghi theo ngày", sourceTimeline:"Trạng thái nguồn theo ngày", sloTimeline:"Kết quả SLO theo ngày",
   firstLive:"Lần đầu thấy bài trên Pages so với 07:30", observationNote:"Giờ VN. Đây là giờ quan sát, không phải giờ triển khai.",
@@ -36,7 +36,7 @@ const en = {
   gap:"No licensed excerpt recorded", pass:"Target met", fail:"Target missed", incomplete:"Insufficient observations",
   primary_source:"Primary source", teaching:"Teaching", excerpts:"Excerpts",
   overview:"Overview", usage:"Usage", pages:"Pages deployment", usageNote:"Usage metrics are only available on the private owner-only page, once configured.",
-  usageUnconfigured:"The private metrics page is not configured.", noChartData:"No observations to plot yet.",
+  noChartData:"No observations to plot yet.",
   appTimeline:"Lesson and evidence status", quizTrend:"Daily quiz sets", stored:"Stored", valid:"Valid",
   sourceTrend:"Daily record counts", sourceTimeline:"Daily source status", sloTimeline:"Daily SLO results",
   firstLive:"First seen on Pages vs. 07:30", observationNote:"Vietnam time. Observation time is not the deployment time.",
@@ -55,7 +55,6 @@ const placeholder = "—";
 const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage"};
 const tabLinks = [...$("tabs").querySelectorAll("a")];
 const labels = ["lesson","evidence"];
-const statsConfigured = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(window.ADMIN_STATS_URL);
 function route() {
   const hash = location.hash.slice(1);
   const activeTab = Object.hasOwn(tabs,hash) ? hash : "overview";
@@ -115,10 +114,11 @@ function renderCharts(t, now) {
 function render() {
   const t = lang === "vi" ? vi : en;
   document.documentElement.lang = lang;
-  for (const [id,key] of Object.entries({heading:"heading",subtitle:"subtitle",stats:"stats","overview-title":"overview","app-title":"app","source-title":"source","run-title":"run","slo-title":"slo","slo-note":"note","usage-title":"usage","usage-note":"usageNote","usage-unconfigured":"usageUnconfigured","history-title":"history","date-title":"date","lesson-title":"lesson","evidence-title":"evidence"})) {
+  for (const [id,key] of Object.entries({heading:"heading",subtitle:"subtitle",stats:"stats","overview-title":"overview","app-title":"app","source-title":"source","run-title":"run","slo-title":"slo","slo-note":"note","usage-title":"usage","usage-note":"usageNote","history-title":"history","date-title":"date","lesson-title":"lesson","evidence-title":"evidence"})) {
     $(id).textContent = t[key];
   }
   $("tabs").setAttribute("aria-label",t.heading);
+  $("stats").href = `usage.html?lang=${lang}`;
   tabLinks.forEach(link => { link.textContent = t[tabs[link.hash.slice(1)]]; });
   $("language").textContent = lang === "vi" ? "English" : "Tiếng Việt";
   const now = new Date();
@@ -172,11 +172,6 @@ function render() {
   }));
   renderCharts(t,now);
 }
-if (statsConfigured) {
-  $("stats").href = window.ADMIN_STATS_URL;
-  $("stats").hidden = false;
-}
-$("usage-unconfigured").hidden = statsConfigured;
 $("language").addEventListener("click", () => { lang = lang === "en" ? "vi" : "en"; render(); });
 window.addEventListener("hashchange",route);
 route();

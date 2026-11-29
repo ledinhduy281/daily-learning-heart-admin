@@ -23,6 +23,8 @@ figure svg { display:block; width:100%; height:auto; font:14px system-ui,sans-se
 .legend span::before { content:""; display:inline-block; background:var(--swatch); width:.7em; height:.7em; margin-right:5px; border-radius:2px; }
 .chart-note { font-size:.85rem; color:#365854; margin-top:6px; }
 .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.usage-form:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.usage-form input { min-width:0; max-width:100%; padding:8px; font:inherit; border:1px solid #7da3a0; border-radius:8px; }
 section { min-width:0; background:white; border:1px solid #d5e3e3; border-radius:14px; padding:clamp(14px,2vw,22px); }
 dl { margin:0; }
 dl div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; padding:8px 0; border-bottom:1px solid #e8efef; }
