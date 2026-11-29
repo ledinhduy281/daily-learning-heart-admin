@@ -39,11 +39,33 @@ export async function read(url, type = "json") {
 export async function readBundle(base, file, name) {
   return bundle(await read(base + file + "?t=" + Date.now(), "text"), name);
 }
-export async function runStatus(file) {
+export function sourceSnapshot(data, date) {
+  if (!["ok","partial"].includes(evidenceState(data,date))) return null;
+  return {snapshotDate:data.date,sources:Object.fromEntries(["pubmed","clinicaltrials","openfda"].map(key => {
+    const {status,records} = data.sources[key];
+    return [key,{status,records}];
+  }))};
+}
+export async function runStatus(file, since, previous = {}, load = read) {
   try {
-    const result = await read(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=1`);
-    const run = result.workflow_runs?.[0];
-    return run ? {status:run.status, conclusion:run.conclusion, updated:run.updated_at, url:run.html_url} : null;
+    const base = `https://api.github.com/repos/${repo}/actions`;
+    const result = await load(`${base}/workflows/${file}/runs?branch=main&per_page=${since ? 100 : 1}`);
+    const runs = result.workflow_runs.map(run => ({
+      id:run.id, attempt:run.run_attempt, status:run.status, conclusion:run.conclusion,
+      startedAt:run.run_started_at, updated:run.updated_at, url:run.html_url
+    }));
+    const completed = runs.filter(run => run.status === "completed" && since && run.updated >= since &&
+      Number.isInteger(run.id) && Number.isInteger(run.attempt));
+    for (const [i,run] of completed.entries()) {
+      run.completedAt = previous[`${run.id}:${run.attempt}`]?.completedAt ?? null;
+      if (run.completedAt || i >= 10) continue;
+      try {
+        const {jobs} = await load(`${base}/runs/${run.id}/attempts/${run.attempt}/jobs?per_page=100`);
+        run.completedAt = jobs.map(job => job.completed_at).filter(Boolean).sort().at(-1) ?? null;
+      } catch { break; }
+    }
+    for (const run of completed) run.completedAt ||= previous[`${run.id}:${run.attempt}`]?.completedAt ?? null;
+    return {latest:runs[0] || null,runs:completed};
   } catch { return null; }
 }
 export function classify(observed, upstream, deployFailed) {
@@ -66,12 +88,26 @@ export function update(history, sample, now) {
     };
   }
   day.checkedAt = now.toISOString();
+  if (sample.lesson === "ok") day.firstLiveObservedAt ||= day.checkedAt;
+  if (sample.quiz) Object.assign(day,sample.quiz);
+  if (sample.sources) Object.assign(day,sample.sources);
   days[date] = day;
   const lastRuns = {...history.workflows};
   for (const [name,run] of Object.entries(sample.workflows)) {
     if (run) lastRuns[name] = run;
   }
-  return {days:Object.fromEntries(Object.entries(days).sort().slice(-30)), workflows:lastRuns};
+  const result = {days:Object.fromEntries(Object.entries(days).sort().slice(-30)), workflows:lastRuns};
+  if (sample.workflowRuns) {
+    const oldest = windowDays(now).at(-1);
+    result.workflowRuns = Object.fromEntries(workflows.map(name => {
+      const runs = {...history.workflowRuns?.[name]};
+      for (const run of sample.workflowRuns[name] || []) runs[`${run.id}:${run.attempt}`] = run;
+      return [name,Object.fromEntries(Object.entries(runs).filter(([,run]) => dates(new Date(run.updated)).date >= oldest))];
+    }));
+    result.workflowObservedSince = {...history.workflowObservedSince};
+    for (const name of Object.keys(sample.workflowRuns)) result.workflowObservedSince[name] ||= day.checkedAt;
+  }
+  return result;
 }
 export function windowDays(now) {
   const end = Date.parse(dates(now).date + "T00:00:00Z");

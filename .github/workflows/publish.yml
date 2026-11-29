@@ -38,7 +38,7 @@ jobs:
       - name: Stage public status assets
         run: |
           mkdir site
-          cp index.html validate.html style.css config.js monitor.mjs dashboard.mjs history.json site/
+          cp index.html validate.html style.css config.js monitor.mjs dashboard.mjs charts.mjs history.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

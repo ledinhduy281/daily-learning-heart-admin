@@ -12,6 +12,8 @@ Trang riêng: <https://ledinhduy281.github.io/daily-learning-heart-admin/>. Tran
 
 GitHub Actions lấy mẫu nhiều lần giờ VN, bắt đầu 06:47. Bài học phải có trên Pages **trước 07:30**; evidence lấy ngày UTC tương ứng ngày VN và phải có **trước 10:00**. Snapshot đúng ngày nhưng thiếu một nguồn vẫn được tính đúng hạn và hiển thị **thiếu một phần**. Live cũ trong phép đo sau hạn là trễ; không có phép đo hoặc lần đầu thấy dữ liệu mới sau hạn là **chưa xác định**, không suy diễn. Tỷ lệ hiển thị trên số ngày đo được, cạnh độ phủ 30 ngày; không kết luận đạt 95% nếu còn ngày chưa xác định. Lượt cron có thể đến trễ hoặc không chạy; không SLA. So sánh trạng thái trên `main` và Pages, không coi workflow xanh là dữ liệu đã xuất bản.
 
+Các tab Tổng quan, Dữ liệu ứng dụng, Nguồn dữ liệu, GitHub Actions và Mục tiêu vận hành dùng lịch sử quan sát trong 30 ngày. Dữ liệu biểu đồ mới bắt đầu từ khi bật thu thập, không điền lại ngày cũ. Giờ đầu tiên thấy bài là giờ lấy mẫu, không phải giờ xuất bản. Thời lượng workflow tính từ lúc bắt đầu đến khi job cuối kết thúc; thiếu mốc thì không vẽ. Số quiz hợp lệ trong lịch sử dùng hai tệp validator từ Pages với SHA-256 được duyệt trong `collect.mjs`; khi mã validator đổi, xem lại các tệp mới rồi cập nhật mã băm. Nếu chưa khớp, lịch sử vẫn ghi số bộ đã lưu và để trống số hợp lệ. Tab Sử dụng không tải hoặc hiển thị số người dùng công khai.
+
 ## KTANE: thiết lập bộ đếm riêng tư
 
 1. [Tạo Google Sheet riêng](https://sheets.new), đổi tên tab đầu tiên thành **Usage**. Không bật chia sẻ link. Lấy ID giữa `/d/` và `/edit` trong URL.
