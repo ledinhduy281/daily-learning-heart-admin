@@ -1,6 +1,7 @@
-import {readFile, writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {runInNewContext} from "node:vm";
+import {supabaseUrl} from "./config.mjs";
+import {historyStore, seedHistory} from "./history-store.mjs";
 import {classify, dates, evidenceState, lessonFor, live, main, read, readBundle, runStatus, sourceSnapshot, update, workflows} from "./monitor.mjs";
 
 const fallback = promise => promise.catch(() => null);
@@ -9,8 +10,8 @@ const validatorModule = async (file, digest) => {
   const script = await read(live + file,"text");
   return createHash("sha256").update(script).digest("hex") === digest ? script : null;
 };
-const file = new URL("./history.json",import.meta.url);
-const previous = JSON.parse(await readFile(file,"utf8"));
+const store = historyStore(supabaseUrl,process.env.SUPABASE_SERVICE_ROLE_KEY);
+const previous = await store.read() ?? seedHistory();
 const [lessonReading, mainLesson, evidenceReading, mainEvidence, quizBundle, distractors, validator, ...runs] = await Promise.all([
   observe(readBundle(live, "data/briefings.js", "EBM_BRIEFINGS_DATA")),
   fallback(readBundle(main, "data/briefings.js", "EBM_BRIEFINGS_DATA")),
@@ -39,7 +40,7 @@ if (lesson && quizBundle?.sets) {
         quizValid = runInNewContext(`globalThis.window = globalThis;\n${distractors}\n${validator}\nconst payload = JSON.parse(${payload});\npayload.sets.filter(set => CaseQuiz.validateCaseSet(payload.lesson,set)).length;`,{},{
           timeout:2000,contextCodeGeneration:{strings:false,wasm:false}
         });
-      } catch (error) { console.warn("Quiz validation unavailable:",error.message); }
+      } catch {}
     }
     quiz = {lessonId:lesson.id,quizStored:sets.length,quizValid};
   }
@@ -53,5 +54,23 @@ const sample = {
   workflowRuns:Object.fromEntries(workflows.flatMap((file,i) => runs[i] ? [[file,runs[i].runs]] : []))
 };
 const history = update(previous,sample,now);
-await writeFile(file, JSON.stringify(history,null,2) + "\n");
-console.log(lessonDate,sample.lesson,evidenceDate,sample.evidence);
+history.current = {
+  date:lessonDate,
+  lesson:lesson ? {
+    id:lesson.id, title_vi:lesson.title_vi, title_en:lesson.title_en, pillar_vi:lesson.pillar_vi,
+    pillar_en:lesson.pillar_en, pillar_name:lesson.pillar_name, pillar_id:lesson.pillar_id,
+    provenance:lesson.lesson_provenance,
+    licensed:Boolean(lesson.guideline_evolution?.current_guideline?.licensed_recommendation ||
+      Object.keys(lesson.supporting_evidence?.licensed_excerpts || {}).length)
+  } : null,
+  archive:Array.isArray(lessonReading.data?.briefings) ? lessonReading.data.briefings.length : null,
+  quiz,
+  evidence:evidenceReading.data ? {
+    date:evidenceReading.data.date,
+    sources:Object.fromEntries(["pubmed","clinicaltrials","openfda"].flatMap(key => {
+      const source = evidenceReading.data.sources?.[key];
+      return source ? [[key,{status:source.status,records:source.records}]] : [];
+    }))
+  } : null
+};
+await store.write(history);

@@ -1,8 +1,18 @@
-import {dates, lessonFor, live, read, readBundle, summary, windowDays, workflows} from "./monitor.mjs";
-import {numericChart, publicSeries, sources, statusChart} from "./charts.mjs";
+import {dates, summary, windowDays, workflows} from "./monitor.mjs";
+import {numericChart, publicSeries, sources, statusChart, usageSeries} from "./charts.mjs";
+import {supabaseUrl, supabasePublishableKey} from "./config.mjs";
+import {createPkce, readCallback, usageClient} from "./usage-client.mjs";
 
 const vi = {
-  heading:"Trạng thái vận hành", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.", stats:"Số liệu sử dụng · chủ tài khoản",
+  heading:"Quản trị", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.",
+  login:"Đăng nhập", loginIntro:"Chỉ chủ tài khoản được phép truy cập. Mở liên kết đăng nhập từ email bằng trình duyệt này.",
+  email:"Email", send:"Gửi liên kết đăng nhập", signOut:"Đăng xuất", light:"Giao diện sáng", dark:"Giao diện tối",
+  unconfigured:"Trang quản trị chưa được cấu hình.", checking:"Đang xử lý…",
+  linkSent:"Nếu địa chỉ được phép đăng nhập, hãy kiểm tra email.",
+  sendError:"Không gửi được liên kết. Vui lòng thử lại sau.",
+  loginError:"Không thể mở trang quản trị. Dùng tài khoản chủ sở hữu và yêu cầu liên kết mới nếu cần.",
+  noSnapshot:"Chưa có bản ghi trạng thái.", usageError:"Không tải được số liệu sử dụng.",
+  active:"Trình duyệt hoạt động", cohort:"Trình duyệt mới và quay lại theo ngày", fresh:"Mới", returning:"Quay lại",
   app:"Dữ liệu ứng dụng", source:"Nguồn dữ liệu", run:"GitHub Actions", slo:"Mục tiêu vận hành", note:"95% trong 30 ngày; thiếu phép đo không tính là 0 và chưa đủ để kết luận đạt mục tiêu. Không cam kết SLA.",
   history:"Lịch sử 30 ngày", date:"Ngày (giờ VN)", lesson:"Bài học", evidence:"Dữ liệu evidence", pillar:"Trụ cột", archive:"Bài trong kho", provenance:"Xuất xứ / trích đoạn",
   quizzes:"Bộ quiz lưu / hợp lệ", snapshot:"Ngày snapshot (UTC)", missing:"Thiếu dữ liệu", ok:"Hiện hành", stale:"Dữ liệu cũ", partial:"Thiếu một phần",
@@ -12,7 +22,7 @@ const vi = {
   pubmed_metadata:"Metadata PubMed", curated_unreviewed:"Biên soạn, chưa duyệt lâm sàng", europe:"Europe PMC / trích đoạn có giấy phép",
   gap:"Không ghi nhận trích đoạn có giấy phép", pass:"Đạt mục tiêu", fail:"Không đạt mục tiêu", incomplete:"Chưa đủ dữ liệu",
   primary_source:"Nguồn chính", teaching:"Bài giảng", excerpts:"Trích đoạn",
-  overview:"Tổng quan", usage:"Sử dụng", pages:"Triển khai Pages", usageNote:"Số liệu sử dụng chỉ có trên trang riêng dành cho chủ tài khoản, nếu được cấu hình.",
+  overview:"Tổng quan", usage:"Sử dụng", pages:"Triển khai Pages", usageNote:"Số liệu đếm trình duyệt trực tuyến, không phải số người.",
   noChartData:"Chưa có dữ liệu để vẽ biểu đồ.",
   appTimeline:"Trạng thái bài học và evidence", quizTrend:"Số bộ quiz theo ngày", stored:"Đã lưu", valid:"Hợp lệ",
   sourceTrend:"Số bản ghi theo ngày", sourceTimeline:"Trạng thái nguồn theo ngày", sloTimeline:"Kết quả SLO theo ngày",
@@ -25,7 +35,15 @@ const vi = {
   chartTable:"Xem bảng dữ liệu", chartTableHint:"Mở bảng dữ liệu dưới biểu đồ để đọc giá trị theo ngày."
 };
 const en = {
-  heading:"Operational status", subtitle:"Monitor lessons, input sources and publication targets.", stats:"Usage metrics · owner only",
+  heading:"Admin", subtitle:"Monitor lessons, input sources and publication targets.",
+  login:"Sign in", loginIntro:"Owner access only. Open the emailed sign-in link in this browser.",
+  email:"Email", send:"Send sign-in link", signOut:"Sign out", light:"Light theme", dark:"Dark theme",
+  unconfigured:"The admin site is not configured.", checking:"Working…",
+  linkSent:"If the address is eligible to sign in, check your email.",
+  sendError:"Could not send the link. Please try again later.",
+  loginError:"Could not open the dashboard. Use the owner account and request a new link if needed.",
+  noSnapshot:"No status snapshot has been collected yet.", usageError:"Could not load usage metrics.",
+  active:"Active browsers", cohort:"New and returning browsers by day", fresh:"New", returning:"Returning",
   app:"App data", source:"Input sources", run:"GitHub Actions", slo:"Service objectives", note:"95% over 30 days; missing observations are not zero and prevent an overall pass. No SLA commitment.",
   history:"30-day history", date:"Date (Vietnam time)", lesson:"Lesson", evidence:"Evidence", pillar:"Pillar", archive:"Archive lessons", provenance:"Provenance / excerpts",
   quizzes:"Stored / valid quiz sets", snapshot:"Snapshot date (UTC)", missing:"Missing data", ok:"Current", stale:"Stale", partial:"Partial",
@@ -35,7 +53,7 @@ const en = {
   pubmed_metadata:"PubMed metadata", curated_unreviewed:"Curated, not clinically reviewed", europe:"Europe PMC / licensed excerpts",
   gap:"No licensed excerpt recorded", pass:"Target met", fail:"Target missed", incomplete:"Insufficient observations",
   primary_source:"Primary source", teaching:"Teaching", excerpts:"Excerpts",
-  overview:"Overview", usage:"Usage", pages:"Pages deployment", usageNote:"Usage metrics are only available on the private owner-only page, once configured.",
+  overview:"Overview", usage:"Usage", pages:"Pages deployment", usageNote:"Metrics count online browsers, not people.",
   noChartData:"No observations to plot yet.",
   appTimeline:"Lesson and evidence status", quizTrend:"Daily quiz sets", stored:"Stored", valid:"Valid",
   sourceTrend:"Daily record counts", sourceTimeline:"Daily source status", sloTimeline:"Daily SLO results",
@@ -48,16 +66,26 @@ const en = {
   chartTable:"View data table", chartTableHint:"Open the data table below for values by date."
 };
 const $ = id => document.getElementById(id);
-let lang = "vi";
-let data = {}, quiz = {}, evidence = {}, history = {}, valid = null, active = null, sets = [];
-const fallback = promise => promise.catch(() => null);
+const client = usageClient(supabaseUrl,supabasePublishableKey);
+const sessionKey = `dlh-usage-session:${supabaseUrl}`;
+const verifierKey = `dlh-usage-verifier:${supabaseUrl}`;
+const routeKey = `dlh-admin-return:${supabaseUrl}`;
+const langKey = "dlh-usage-language";
+const themeKey = "dlh-admin-theme";
+const redirect = new URL("usage.html",location.href).href;
+const callback = readCallback(location.href);
+if (callback.url !== location.href) window.history.replaceState(null,"",callback.url);
+let lang = (new URLSearchParams(location.search).get("lang") ?? localStorage.getItem(langKey)) === "en" ? "en" : "vi";
+let dark = (localStorage.getItem(themeKey) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+let history = null, totals = null, session = null, refreshTimer, busy = false, message = "";
 const placeholder = "—";
 const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage"};
 const tabLinks = [...$("tabs").querySelectorAll("a")];
 const labels = ["lesson","evidence"];
+const defaultTab = location.pathname.endsWith("/usage.html") ? "usage" : "overview";
+const selectedTab = () => Object.hasOwn(tabs,location.hash.slice(1)) ? location.hash.slice(1) : defaultTab;
 function route() {
-  const hash = location.hash.slice(1);
-  const activeTab = Object.hasOwn(tabs,hash) ? hash : "overview";
+  const activeTab = selectedTab();
   for (const link of tabLinks) {
     const id = link.hash.slice(1);
     $(id).hidden = id !== activeTab;
@@ -85,7 +113,7 @@ function runLink(file, run, t) {
   link.textContent = `${Object.hasOwn(t,key) ? t[key] : t.other} · ${new Date(run.updated).toLocaleString(lang,{timeZone:"Asia/Ho_Chi_Minh"})}`;
   return link;
 }
-function renderCharts(t, now) {
+function renderCharts(t, now, history) {
   const chart = publicSeries(history,now);
   const names = labels.map(key => t[key]);
   const status = (title, series, names, keys) => statusChart(title,chart.days,series,names,t,keys);
@@ -114,16 +142,40 @@ function renderCharts(t, now) {
 function render() {
   const t = lang === "vi" ? vi : en;
   document.documentElement.lang = lang;
-  for (const [id,key] of Object.entries({heading:"heading",subtitle:"subtitle",stats:"stats","overview-title":"overview","app-title":"app","source-title":"source","run-title":"run","slo-title":"slo","slo-note":"note","usage-title":"usage","usage-note":"usageNote","history-title":"history","date-title":"date","lesson-title":"lesson","evidence-title":"evidence"})) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.title = `${t.heading} · Daily Learning Heart`;
+  $("heading").textContent = t.heading;
+  $("subtitle").textContent = session ? t.subtitle : "";
+  $("language").textContent = lang === "vi" ? "English" : "Tiếng Việt";
+  $("theme").textContent = dark ? t.light : t.dark;
+  $("sign-out").textContent = t.signOut;
+  $("sign-out").hidden = !session;
+  $("sign-out").disabled = busy;
+  $("login").hidden = Boolean(session);
+  $("dashboard").hidden = !session;
+  $("request-link").hidden = !client || busy;
+  $("login-title").textContent = t.login;
+  $("login-intro").textContent = t.loginIntro;
+  $("email-label").textContent = t.email;
+  $("send-link").textContent = t.send;
+  $("login-message").textContent = client ? t[message] || "" : t.unconfigured;
+  if (!session) return;
+  renderDashboard(t,history || {});
+}
+function renderDashboard(t, history) {
+  for (const [id,key] of Object.entries({"overview-title":"overview","app-title":"app","source-title":"source","run-title":"run","slo-title":"slo","slo-note":"note","usage-title":"usage","usage-note":"usageNote","history-title":"history","date-title":"date","lesson-title":"lesson","evidence-title":"evidence"})) {
     $(id).textContent = t[key];
   }
   $("tabs").setAttribute("aria-label",t.heading);
-  $("stats").href = `usage.html?lang=${lang}`;
   tabLinks.forEach(link => { link.textContent = t[tabs[link.hash.slice(1)]]; });
-  $("language").textContent = lang === "vi" ? "English" : "Tiếng Việt";
+  $("status-message").hidden = Boolean(history.days);
+  $("status-message").textContent = t.noSnapshot;
   const now = new Date();
   const date = dates(now).date;
-  const p = active?.lesson_provenance;
+  const current = history.current;
+  const active = current?.date === date ? current.lesson : null;
+  const p = active?.provenance;
+  const evidence = current?.evidence;
   rows($("overview-data"),[
     [t.lesson,active ? t.ok : t[history.days?.[date]?.lesson?.state] || t.missing],
     [t.evidence,t[history.days?.[date]?.evidence?.state] || t.missing],
@@ -136,12 +188,12 @@ function render() {
   rows($("app-data"),[
     [t.lesson,active?.[`title_${lang}`] || active?.id || t.missing],
     [t.pillar,active?.[`pillar_${lang}`] || active?.pillar_name || active?.pillar_id],
-    [t.archive, data?.briefings?.length],
+    [t.archive,current?.archive],
     [t.provenance,p ? Object.entries(p).map(([key,source]) => {
       const label = typeof source === "string" ? source : source?.method;
       return `${t[key] || key}: ${t[label] || label || placeholder}`;
     }).join(" · ") : t.missing],
-    [t.quizzes,active && quiz ? `${sets.length} / ${valid ?? placeholder}` : t.missing]
+    [t.quizzes,active && current.quiz ? `${current.quiz.quizStored} / ${current.quiz.quizValid ?? placeholder}` : t.missing]
   ]);
   rows($("source-data"),[
     [t.snapshot,evidence?.date || t.missing],
@@ -149,8 +201,7 @@ function render() {
       const source = evidence?.sources?.[key];
       return [label,source ? `${t[source.status]} · ${source.records} ${t.records}` : t.missing];
     }),
-    [t.europe,active ? (active.guideline_evolution?.current_guideline?.licensed_recommendation ||
-      Object.keys(active.supporting_evidence?.licensed_excerpts || {}).length ? t.licensed_full_text : t.gap) : t.missing]
+    [t.europe,active ? (active.licensed ? t.licensed_full_text : t.gap) : t.missing]
   ]);
   rows($("run-data"),workflows.map(file => [file,runLink(file,history.workflows?.[file],t)]));
   rows($("slo-data"),[...["lesson","evidence"].map(kind => {
@@ -170,32 +221,111 @@ function render() {
     }
     return tr;
   }));
-  renderCharts(t,now);
+  renderCharts(t,now,history);
+  if (totals === null) $("usage-charts").textContent = t.usageError;
+  else {
+    const s = usageSeries(totals,now);
+    $("usage-charts").replaceChildren(
+      numericChart(t.active,s.days,[s.dau,s.wau,s.mau],["DAU","WAU","MAU"],t),
+      numericChart(t.cohort,s.days,[s.fresh,s.returning],[t.fresh,t.returning],t));
+  }
 }
-$("language").addEventListener("click", () => { lang = lang === "en" ? "vi" : "en"; render(); });
+function forgetSession() {
+  clearTimeout(refreshTimer);
+  sessionStorage.removeItem(sessionKey);
+  session = history = totals = null;
+  for (const el of document.querySelectorAll("#dashboard dl, #dashboard .panels, #history")) el.replaceChildren();
+}
+function storedSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    return saved?.accessToken && saved.refreshToken && Number.isFinite(saved.expiresAt) ? saved : null;
+  } catch { return null; }
+}
+async function openSession(getSession) {
+  busy = true;
+  message = "checking";
+  forgetSession();
+  render();
+  try {
+    let next = await getSession();
+    if (next.expiresAt <= Date.now()) next = await client.refresh(next.refreshToken);
+    history = await client.snapshot(next.accessToken);
+    totals = await client.daily(next.accessToken).catch(() => null);
+    sessionStorage.setItem(sessionKey,JSON.stringify(next));
+    session = next;
+    message = "";
+    refreshTimer = setTimeout(() => openSession(() => client.refresh(next.refreshToken)),Math.max(0,next.expiresAt-Date.now()));
+  } catch {
+    forgetSession();
+    message = "loginError";
+  } finally {
+    busy = false;
+    render();
+  }
+}
+$("language").addEventListener("click",() => {
+  lang = lang === "en" ? "vi" : "en";
+  localStorage.setItem(langKey,lang);
+  render();
+});
+$("theme").addEventListener("click",() => {
+  dark = !dark;
+  localStorage.setItem(themeKey,dark ? "dark" : "light");
+  render();
+});
+$("request-link").addEventListener("submit",async event => {
+  event.preventDefault();
+  if (!client || busy) return;
+  const email = $("email").value.trim();
+  busy = true;
+  message = "checking";
+  render();
+  try {
+    const {verifier,challenge} = await createPkce();
+    localStorage.setItem(verifierKey,verifier);
+    localStorage.setItem(routeKey,selectedTab());
+    localStorage.setItem(langKey,lang);
+    try {
+      await client.sendLink(email,redirect,challenge);
+    } catch (error) {
+      if (localStorage.getItem(verifierKey) === verifier) {
+        localStorage.removeItem(verifierKey);
+        localStorage.removeItem(routeKey);
+      }
+      throw error;
+    }
+    $("email").value = "";
+    message = "linkSent";
+  } catch {
+    message = "sendError";
+  } finally {
+    busy = false;
+    render();
+  }
+});
+$("sign-out").addEventListener("click",() => {
+  client.signOut(session.accessToken).catch(() => {});
+  forgetSession();
+  render();
+  $("email").focus();
+});
 window.addEventListener("hashchange",route);
 route();
-const frame = $("validator");
-const submit = () => {
-  if (active) frame.contentWindow.postMessage({type:"validate", lesson:active, sets},"*");
-};
-frame.addEventListener("load",submit);
-window.addEventListener("message", event => {
-  if (event.source !== frame.contentWindow || event.origin !== "null") return;
-  if (event.data?.type === "ready") submit();
-  if (event.data?.type === "count" && Number.isInteger(event.data.count)) { valid = event.data.count; render(); }
-});
 render();
-[data,quiz,evidence,history] = await Promise.all([
-  fallback(readBundle(live,"data/briefings.js","EBM_BRIEFINGS_DATA")),
-  fallback(readBundle(live,"data/quiz_sets.js","EBM_QUIZ_SETS")),
-  fallback(read(live+"data/pipeline/briefing.json")),
-  fallback(read("history.json"))
-]);
-history ||= {};
-active = lessonFor(data,dates(new Date()).date);
-const stored = quiz?.sets?.[active?.id];
-sets = Array.isArray(stored) ? stored : [];
-if (quiz && !sets.length) valid = 0;
-render();
-submit();
+if (client) {
+  const saved = storedSession();
+  if (callback.code || callback.error) {
+    const verifier = localStorage.getItem(verifierKey);
+    const requestedTab = localStorage.getItem(routeKey);
+    localStorage.removeItem(verifierKey);
+    localStorage.removeItem(routeKey);
+    if (callback.code && verifier && !callback.error) {
+      if (Object.hasOwn(tabs,requestedTab)) {
+        window.history.replaceState(null,"",`#${requestedTab}`);
+        route();
+      }
+      await openSession(() => client.exchange(callback.code,verifier));
+    } else { message = "loginError"; render(); }
+  } else if (saved) await openSession(() => saved);
+}
