@@ -63,7 +63,7 @@ jobs:
     steps:
       - name: Open one issue per observed SLO miss
         run: |
-          titles=$(gh issue list --state all --limit 100 --json title --jq '.[].title')
+          titles=$(gh issue list --state all --limit 100 --json author,title --jq '.[] | select(.author.login == "github-actions[bot]") | .title')
           for miss in $MISSES; do
             date=${miss%:*}
             kind=${miss#*:}
