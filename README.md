@@ -1,42 +1,61 @@
-# daily-learning-heart-admin
+# Daily Learning Heart Admin
 
-Admin dashboard for Daily Learning Heart: app data, sources, runs, SLOs, usage
+Owner-only dashboard for [Daily Learning Heart](https://ledinhduy281.github.io/daily-learning-heart/). It tracks lessons, evidence sources, GitHub Actions, publication service-level objectives (SLOs), and anonymous browser usage. The [admin site](https://ledinhduy281.github.io/daily-learning-heart-admin/) is separate from the learning app.
 
-Trang riêng: <https://ledinhduy281.github.io/daily-learning-heart-admin/>. Trang công khai chỉ có trạng thái kỹ thuật; số liệu sử dụng không xuất hiện trong GitHub Pages, workflow, artifact hay repo. Trang không thay đổi URL, dữ liệu hoặc workflow của app hiện tại.
+[Tiếng Việt](#tiếng-việt) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
-## Bật trang trạng thái
+## Architecture and data sources
 
-1. Trong repo **daily-learning-heart-admin** (public), chọn **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Cho phép Actions chạy workflow. Workflow tự kiểm tra, ghi `history.json` lên `main` với quyền `contents: write` rồi triển khai. Nếu bật quy tắc bảo vệ `main`, cần cho phép GitHub Actions cập nhật lịch sử hoặc tách nhánh lưu lịch sử trước khi bật quy tắc.
-3. Trong **Actions → Monitor and deploy admin status**, bấm **Run workflow** trên `main`; mở link ở job deploy.
+- **GitHub Pages** serves a static sign-in and dashboard shell. The Overview, App Data, Input Sources, Workflows, SLO, and Usage tabs require owner authorization. `usage.html` is also the magic-link callback and an entry point to Usage.
+- **GitHub Actions** reads the learning app's public lesson and quiz bundles, its evidence pipeline snapshot (PubMed, ClinicalTrials.gov, openFDA), and public Actions run metadata. The collector compares the repository's `main` data with published Pages data. Quiz validity is checked against reviewed validator code pinned by SHA-256; if the hashes no longer match, the stored count is shown without a valid count.
+- **Supabase** stores the rolling status snapshot and usage data. The monitor's server credential writes the status snapshot. Row-level security (RLS) and an owner check using a confirmed Auth email on the allowlist protect status reads. Usage is exposed to the owner only as daily aggregates; the client cannot read raw pings.
 
-GitHub Actions lấy mẫu nhiều lần giờ VN, bắt đầu 06:47. Bài học phải có trên Pages **trước 07:30**; evidence lấy ngày UTC tương ứng ngày VN và phải có **trước 10:00**. Snapshot đúng ngày nhưng thiếu một nguồn vẫn được tính đúng hạn và hiển thị **thiếu một phần**. Live cũ trong phép đo sau hạn là trễ; không có phép đo hoặc lần đầu thấy dữ liệu mới sau hạn là **chưa xác định**, không suy diễn. Tỷ lệ hiển thị trên số ngày đo được, cạnh độ phủ 30 ngày; không kết luận đạt 95% nếu còn ngày chưa xác định. Lượt cron có thể đến trễ hoặc không chạy; không SLA. So sánh trạng thái trên `main` và Pages, không coi workflow xanh là dữ liệu đã xuất bản.
+The published build contains no status snapshot, usage totals, or server credential. Previously published history may still be visible in Git history or old deployments. The upstream app data and GitHub run metadata are already public. New SLO misses are shown in the private dashboard, not published as issues or signaled by failing the public workflow. GitHub can still notify subscribers of actual workflow failures.
 
-Các tab Tổng quan, Dữ liệu ứng dụng, Nguồn dữ liệu, GitHub Actions và Mục tiêu vận hành dùng lịch sử quan sát trong 30 ngày. Dữ liệu biểu đồ mới bắt đầu từ khi bật thu thập, không điền lại ngày cũ. Giờ đầu tiên thấy bài là giờ lấy mẫu, không phải giờ xuất bản. Thời lượng workflow tính từ lúc bắt đầu đến khi job cuối kết thúc; thiếu mốc thì không vẽ. Số quiz hợp lệ trong lịch sử dùng hai tệp validator từ Pages với SHA-256 được duyệt trong `collect.mjs`; khi mã validator đổi, xem lại các tệp mới rồi cập nhật mã băm. Nếu chưa khớp, lịch sử vẫn ghi số bộ đã lưu và để trống số hợp lệ. Tab Sử dụng không tải hoặc hiển thị số người dùng công khai.
+## Service-level objectives
 
-## KTANE: thiết lập bộ đếm riêng tư với Supabase
+| Signal | Deadline (Vietnam time, UTC+7) | Target |
+| --- | --- | --- |
+| Today's lesson on Pages | Before 07:30 | 95% over 30 days |
+| Expected evidence snapshot on Pages | Before 10:00 | 95% over 30 days |
 
-1. Đăng nhập [Supabase](https://supabase.com/dashboard/sign-in) bằng **GitHub** và tạo project gói **Free**, vùng **Southeast Asia (Singapore)**. Giữ mật khẩu database riêng.
-2. Trong project, mở **SQL Editor → New query**, dán và chạy toàn bộ [`supabase/schema.sql`](supabase/schema.sql). Schema đã cho phép tài khoản chủ sở hữu `ledinhduy1st@gmail.com`; không cần chuyển mật khẩu hay cấp quyền project cho lead.
-3. Mở **Authentication → URL Configuration**. Đặt **Site URL** và thêm chính xác URL sau vào **Redirect URLs**: <https://ledinhduy281.github.io/daily-learning-heart-admin/usage.html>. Bật email auth, tắt đăng ký công khai, rồi vào **Authentication → Users → Add user → Create new user** để tạo email trên với **Auto Confirm User**. Nếu giao diện yêu cầu mật khẩu, dùng mật khẩu ngẫu nhiên và giữ riêng.
-4. Giữ mẫu email **Magic Link** mặc định; không cần đổi mẫu hoặc thiết lập SMTP riêng nếu `ledinhduy1st@gmail.com` là email thành viên tổ chức Supabase (SMTP mặc định chỉ gửi cho thành viên). Khi đăng nhập, mở liên kết trong cùng trình duyệt và hồ sơ trình duyệt đã yêu cầu liên kết.
-5. Gửi cho lead **Project URL** (`https://<project-ref>.supabase.co`) và **Publishable key** (`sb_publishable_…`, hoặc legacy **anon** key) từ màn hình **Connect / Settings → API Keys**. Hai giá trị này công khai theo thiết kế, dùng trong `config.mjs`; gửi khóa qua luồng yêu cầu secret, không dán vào chat. Không gửi `service_role`, secret API key, mật khẩu database hay liên kết đăng nhập. Supabase **personal access token** chỉ có thể cần nếu lead phải chạy schema qua Management API; không cần nếu KTANE tự chạy bước 2.
+Sampling starts at 06:47 Vietnam time; scheduled runs can be late or skipped. A same-day evidence snapshot with some unavailable sources counts as on time but is shown as partial. Stale data observed after the deadline counts as a miss. If no observation establishes the outcome (for example, the first observation of a current lesson is after the deadline), the day is unknown. The dashboard displays measured-day success and 30-day coverage separately; it cannot declare the target met while observations are missing. The first-seen time is an observation, not an actual publish time. This is not an SLA.
 
-Trang tĩnh [Số liệu sử dụng](https://ledinhduy281.github.io/daily-learning-heart-admin/usage.html) đăng nhập qua liên kết email dùng một lần (PKCE). Database kiểm tra email chủ sở hữu đã xác nhận trước khi trả tổng hợp; không cấp quyền đọc bản ghi thô cho client, kể cả tài khoản chủ sở hữu. Phiên đăng nhập chỉ lưu trong tab, được làm mới khi hết hạn và xóa khi đăng xuất. Không có số liệu thật đến khi app được nối riêng với RPC `record_ping(browser_id, day)`; repo này không tự động bật ping trong app.
+## Usage and privacy
 
-RPC chỉ nhận ID ngẫu nhiên và ngày VN hiện tại, ghi tối đa một hàng cho mỗi trình duyệt/ngày. Không nhận email, hồ sơ, chat hay mã khôi phục. DAU/WAU/MAU đếm trình duyệt riêng biệt trong 1/7/30 ngày, không phải người. Trình duyệt mới được tính theo ngày đầu tiên đã ghi; xóa dữ liệu trình duyệt có thể phát sinh ID mới. Không điền dữ liệu trước ngày có ping đầu tiên. Không có lịch tự xóa dữ liệu trong schema này; RPC ghi là công khai và mã hợp lệ không phải bằng chứng chống spam. Theo dõi dung lượng/quota của project khi bật ghi.
+If the learning app is connected separately, the public `record_ping(browser_id, day)` RPC accepts a random browser ID and the current Vietnam date. It records at most one row per browser ID and day, with a server timestamp. It does not collect accounts, names, chat messages, patient data, settings, recovery IDs, or API keys. The app's usage setting controls whether the browser sends a ping. This repository does not enable collection in the learning app.
 
-## Email cảnh báo SLO qua GitHub
+DAU, WAU and MAU count distinct browsers over 1, 7 and 30 days, not people. A browser is new on its first recorded day and returning when it pings on a later day; clearing local browser data may generate a new ID. There is no automatic raw-ping retention job. The public ingestion RPC validates inputs and deduplicates retries; it is not a bot or abuse filter.
 
-Workflow tạo một issue công khai cho mỗi loại/ngày đã quan sát trễ (ngày hiện tại hoặc hôm qua theo giờ VN), gán cho chủ repo. Job cảnh báo độc lập với job deploy và không mở issue khi chưa đủ dữ liệu. Bật **Settings → Features → Issues** cho repo và bật email trong [GitHub Notifications](https://github.com/settings/notifications) cho mục **Participating**; GitHub gửi email theo thiết lập của tài khoản, không bảo đảm thời gian giao. Issue chứa trạng thái vận hành công khai, không chứa số liệu sử dụng.
+## Supabase setup and deployment
 
-## Kiểm tra
+1. Sign in to [Supabase](https://supabase.com/dashboard/sign-in) with GitHub and create a project (Free, Singapore, for this deployment). In **SQL Editor → New query**, run [`supabase/schema.sql`](supabase/schema.sql), then run `supabase/admin-history.sql` from the private-admin change. If usage is already configured, apply only the new migration. The schema has an owner email allowlist; the owner must also have a confirmed Auth account.
+2. In **Authentication → URL Configuration**, set **Site URL** and add the exact **Redirect URL**: `https://ledinhduy281.github.io/daily-learning-heart-admin/usage.html`. Enable the email provider, disable public sign-ups, and create the allowlisted user with **Auto Confirm User** in **Authentication → Users**. Keep the default Magic Link template. The default mailer only sends to Supabase organization members. Open the link in the same browser profile where it was requested.
+3. In [`config.mjs`](config.mjs), set the **Project URL** and **Publishable key** (or legacy `anon` key) from Supabase. These browser values are public by design. Never put a secret API key, `service_role` key, database password, or personal access token in this file or in a PR.
+4. In the Supabase project, go to **Settings → API Keys → Legacy anon, service_role API keys** and copy the **service_role** key. In the GitHub repo, go to **Settings → Secrets and variables → Actions → New repository secret**, name it `SUPABASE_SERVICE_ROLE_KEY`, and paste the key as its value. The collector also accepts a Supabase `sb_secret_…` key under the same secret name. Do not share either key in chat or issue comments. Apply the SQL and add the secret **before** merging the private-admin change.
+5. In **GitHub Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**. Run **Actions → Monitor and deploy admin status → Run workflow** on `main`. The first run with empty status storage imports the last publicly tracked history from Git, then records a new snapshot. No later run writes status to Git. The workflow fails before publishing if the monitor cannot authenticate or persist status.
+6. Verify the deployed admin URL in a fresh browser: only sign-in should be visible. Sign in as the owner and check that the dashboard and Usage tab load. Confirm the public `/daily-learning-heart-admin/history.json` URL returns 404.
+
+## Local development and checks
+
+Use Node.js 22 and Python 3. Stage the same static files as Pages in a preview directory outside the repo. Without an allowlisted local callback and a development Supabase project (or a mock), the preview cannot complete real sign-in. Do not use the production service key for local UI tests.
 
 ```sh
 node --test
-python3 -m http.server 8080
+preview=$(mktemp -d)
+cp index.html style.css config.mjs monitor.mjs dashboard.mjs charts.mjs usage-client.mjs "$preview/"
+cp index.html "$preview/usage.html"
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
 ```
 
-Dùng 1280/1440 và 390px, kiểm tra tiếng Việt/Anh, số bộ quiz, bảng lịch sử và quyền truy cập số liệu. Bản local khác origin không phản ánh đúng dịch vụ Pages; dùng URL đã triển khai để xác nhận dữ liệu live.
+To verify database permissions and idempotency, create an **empty disposable PostgreSQL 16 database** as a local superuser and run `psql -X -d <test_db> -f tests/admin-history.test.sql`. The fixture creates Supabase-style roles and Auth users. **Never run it against production.**
 
-Để kiểm tra schema trong PostgreSQL 16 local, dùng database thử nghiệm trống: `psql -X -f tests/supabase.test.sql`. Fixture tạo hai role và mô phỏng `auth.uid()`; không chạy fixture trên Supabase production.
+## Tiếng Việt
+
+[Trang quản trị](https://ledinhduy281.github.io/daily-learning-heart-admin/) tách riêng khỏi [ứng dụng học](https://ledinhduy281.github.io/daily-learning-heart/). GitHub Pages chỉ phục vụ giao diện; cả sáu tab yêu cầu đăng nhập bằng liên kết email và chỉ tài khoản có email đã xác nhận trong danh sách cho phép mới đọc được dữ liệu.
+
+- **Nguồn và kiến trúc:** GitHub Actions so sánh dữ liệu bài học, quiz và evidence trên nhánh `main` với dữ liệu đã xuất bản; theo dõi PubMed, ClinicalTrials.gov, openFDA và các lượt chạy Actions. Monitor lưu trạng thái 30 ngày vào Supabase, không ghi trở lại repo. Dữ liệu đã công khai trước đây có thể vẫn nằm trong lịch sử Git hoặc bản deploy cũ. Không tạo issue công khai khi trễ SLO.
+- **SLO:** Bài học trước **07:30**, evidence trước **10:00** giờ Việt Nam; mục tiêu **95% trong 30 ngày**. Snapshot đúng ngày nhưng thiếu nguồn vẫn tính đúng hạn và được đánh dấu thiếu một phần. Ngày chưa đủ phép đo không tính là 0 và chưa thể kết luận đạt mục tiêu. Giờ quan sát không phải giờ deploy, và đây không phải SLA.
+- **Riêng tư:** Khi app được kết nối riêng, mỗi trình duyệt có thể ghi một ping mỗi ngày, chỉ gồm ID ngẫu nhiên, ngày Việt Nam và giờ ghi phía máy chủ. Không thu email, hồ sơ, chat, dữ liệu bệnh nhân hay mã khôi phục trong ping. DAU/WAU/MAU đếm trình duyệt trong 1/7/30 ngày, không phải số người. Client không đọc được ping thô.
+- **Thiết lập:** Chạy `supabase/schema.sql` cho project mới rồi chạy `supabase/admin-history.sql`. Giữ Magic Link mặc định, tắt đăng ký công khai và cho phép chuyển hướng chính xác tới `usage.html` như trên. Chỉ đưa URL và Publishable key vào `config.mjs`. Lấy khóa **service_role** trong **Supabase → Settings → API Keys → Legacy anon, service_role API keys**, rồi lưu vào **GitHub → Settings → Secrets and variables → Actions → New repository secret** với tên `SUPABASE_SERVICE_ROLE_KEY`. Không gửi khóa này qua chat. Chạy workflow **Monitor and deploy admin status** sau khi merge và bật Pages nguồn GitHub Actions.
+- **Phát triển:** Dùng Node.js 22, chạy `node --test`; dùng lệnh preview ở phần tiếng Anh. Fixture PostgreSQL chỉ chạy trên database thử nghiệm trống. Xem [hướng dẫn báo lỗi bảo mật](SECURITY.md) và [giấy phép MIT](LICENSE).
