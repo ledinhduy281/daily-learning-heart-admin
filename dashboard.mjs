@@ -19,6 +19,9 @@ const vi = {
   firstLive:"Lần đầu thấy bài trên Pages so với 07:30", observationNote:"Giờ VN. Đây là giờ quan sát, không phải giờ triển khai.",
   outcomes:"Kết quả lượt chạy", duration:"Thời lượng (phút)", durationNote:"Từ lúc bắt đầu đến khi job cuối kết thúc; bỏ trống nếu thiếu mốc thời gian.",
   success:"Thành công", failure:"Thất bại", other:"Khác",
+  queued:"Đang xếp hàng", in_progress:"Đang chạy", completed:"Đã hoàn tất", requested:"Đã yêu cầu", waiting:"Đang chờ", pending:"Đang chờ",
+  cancelled:"Đã hủy", skipped:"Đã bỏ qua", timed_out:"Quá thời gian", action_required:"Cần xử lý",
+  neutral:"Trung tính", stale_run:"Đã hết hạn", startup_failure:"Không khởi động được",
   chartTable:"Xem bảng dữ liệu", chartTableHint:"Mở bảng dữ liệu dưới biểu đồ để đọc giá trị theo ngày."
 };
 const en = {
@@ -39,6 +42,9 @@ const en = {
   firstLive:"First seen on Pages vs. 07:30", observationNote:"Vietnam time. Observation time is not the deployment time.",
   outcomes:"Run outcomes", duration:"Duration (minutes)", durationNote:"From run start to the last job completion; missing timestamps are not plotted.",
   success:"Success", failure:"Failure", other:"Other",
+  queued:"Queued", in_progress:"In progress", completed:"Completed", requested:"Requested", waiting:"Waiting", pending:"Pending",
+  cancelled:"Cancelled", skipped:"Skipped", timed_out:"Timed out", action_required:"Action required",
+  neutral:"Neutral", stale_run:"Expired", startup_failure:"Startup failure",
   chartTable:"View data table", chartTableHint:"Open the data table below for values by date."
 };
 const $ = id => document.getElementById(id);
@@ -75,7 +81,9 @@ function runLink(file, run, t) {
   if (!run) return t.workflowsMissing;
   const link = document.createElement("a");
   link.href = `https://github.com/ledinhduy281/daily-learning-heart/actions/workflows/${file}`;
-  link.textContent = `${run.conclusion || run.status} · ${new Date(run.updated).toLocaleString(lang,{timeZone:"Asia/Ho_Chi_Minh"})}`;
+  const state = run.conclusion || run.status;
+  const key = state === "stale" ? "stale_run" : state;
+  link.textContent = `${Object.hasOwn(t,key) ? t[key] : t.other} · ${new Date(run.updated).toLocaleString(lang,{timeZone:"Asia/Ho_Chi_Minh"})}`;
   return link;
 }
 function renderCharts(t, now) {
