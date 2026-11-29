@@ -41,6 +41,19 @@ test("partial current evidence is on time, while unobserved dates remain missing
   assert.equal(classify("stale","ok",true),"deploy_failed");
   assert.equal(classify(null,"ok",true),"no_data");
 });
+test("uses each Pages response timestamp, rather than completion of the collector batch", () => {
+  const observedAt = {lesson:at("07:29"),evidence:at("09:59")};
+  const result = update(empty,{...sample("ok","partial"),observedAt},at("10:01")).days[day];
+  assert.equal(result.lesson.slo,"met");
+  assert.equal(result.evidence.slo,"met");
+  assert.equal(result.firstLiveObservedAt,observedAt.lesson.toISOString());
+  assert.equal(result.checkedAt,observedAt.evidence.toISOString());
+  const nextMidnight = new Date("2026-11-29T00:00:02+07:00");
+  const split = update(empty,{...sample("ok","stale"),observedAt:{lesson:at("23:59"),evidence:nextMidnight}},nextMidnight);
+  assert.equal(split.days[day].firstLiveObservedAt,at("23:59").toISOString());
+  assert.equal(split.days["2026-11-29"].lesson,undefined);
+  assert.equal(split.days["2026-11-29"].evidence.state,"stale");
+});
 test("the 95% target distinguishes one miss from two with full coverage", () => {
   const now = at("11:00");
   const days = Object.fromEntries(windowDays(now).map(date => [date,{lesson:{slo:"met"}}]));

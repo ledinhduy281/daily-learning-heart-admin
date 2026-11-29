@@ -74,10 +74,12 @@ export function classify(observed, upstream, deployFailed) {
   return ["ok","partial"].includes(upstream) && deployFailed ? "deploy_failed" : "stale";
 }
 export function update(history, sample, now) {
-  const {date,time} = dates(now);
   const days = {...history.days};
-  const day = {...days[date]};
   for (const [kind, deadline] of Object.entries(deadlines)) {
+    const observed = sample.observedAt?.[kind] ?? now;
+    const checkedAt = observed.toISOString();
+    const {date,time} = dates(observed);
+    const day = {...days[date]};
     const state = sample[kind];
     const slo = day[kind]?.slo || "missing";
     const current = state === "ok" || state === "partial";
@@ -86,12 +88,13 @@ export function update(history, sample, now) {
         current && time < deadline ? "met" :
         ["stale","deploy_failed"].includes(state) && time >= deadline ? "missed" : "missing"
     };
+    if (!day.checkedAt || checkedAt > day.checkedAt) day.checkedAt = checkedAt;
+    if (kind === "lesson") {
+      if (state === "ok") day.firstLiveObservedAt ||= checkedAt;
+      if (sample.quiz) Object.assign(day,sample.quiz);
+    } else if (sample.sources) Object.assign(day,sample.sources);
+    days[date] = day;
   }
-  day.checkedAt = now.toISOString();
-  if (sample.lesson === "ok") day.firstLiveObservedAt ||= day.checkedAt;
-  if (sample.quiz) Object.assign(day,sample.quiz);
-  if (sample.sources) Object.assign(day,sample.sources);
-  days[date] = day;
   const lastRuns = {...history.workflows};
   for (const [name,run] of Object.entries(sample.workflows)) {
     if (run) lastRuns[name] = run;
@@ -105,7 +108,7 @@ export function update(history, sample, now) {
       return [name,Object.fromEntries(Object.entries(runs).filter(([,run]) => dates(new Date(run.updated)).date >= oldest))];
     }));
     result.workflowObservedSince = {...history.workflowObservedSince};
-    for (const name of Object.keys(sample.workflowRuns)) result.workflowObservedSince[name] ||= day.checkedAt;
+    for (const name of Object.keys(sample.workflowRuns)) result.workflowObservedSince[name] ||= now.toISOString();
   }
   return result;
 }
