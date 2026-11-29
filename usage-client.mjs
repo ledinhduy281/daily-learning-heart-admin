@@ -8,6 +8,24 @@ function isPublicKey(key) {
   } catch { return false; }
 }
 
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+
+export async function createPkce(secure = crypto) {
+  const verifier = base64url(secure.getRandomValues(new Uint8Array(32)));
+  const digest = await secure.subtle.digest("SHA-256",new TextEncoder().encode(verifier));
+  return {verifier,challenge:base64url(new Uint8Array(digest))};
+}
+
+export function readCallback(href) {
+  const url = new URL(href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const code = url.searchParams.get("code");
+  const error = [url.searchParams,hash].some(params => ["error","error_code","error_description"].some(key => params.has(key)));
+  for (const key of ["code","error","error_code","error_description"]) url.searchParams.delete(key);
+  if (["error","error_code","error_description","access_token","refresh_token"].some(key => hash.has(key))) url.hash = "";
+  return {code,error,url:url.href};
+}
+
 export function usageClient(url, key, load = fetch) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) || !isPublicKey(key)) return null;
   const base = url.replace(/\/$/,"");
@@ -18,13 +36,18 @@ export function usageClient(url, key, load = fetch) {
     if (!result.ok) throw new Error(`Supabase HTTP ${result.status}`);
     return result.status === 204 ? null : result.json();
   }
+  async function session(grant, body) {
+    const data = await post(`/auth/v1/token?grant_type=${grant}`,body);
+    if (!data?.access_token || !data.refresh_token || !Number.isFinite(data.expires_in) || data.expires_in <= 0) {
+      throw new Error("Supabase did not return a valid session");
+    }
+    return {accessToken:data.access_token,refreshToken:data.refresh_token,expiresAt:Date.now()+data.expires_in*1000};
+  }
   return {
-    sendCode: email => post("/auth/v1/otp",{email,create_user:false}),
-    async verifyCode(email, token) {
-      const response = await post("/auth/v1/verify",{email,token,type:"email"});
-      if (!response?.access_token) throw new Error("Supabase did not return an access token");
-      return response.access_token;
-    },
+    sendLink: (email, redirect, challenge) => post(`/auth/v1/otp?${new URLSearchParams({redirect_to:redirect})}`,
+      {email,create_user:false,code_challenge:challenge,code_challenge_method:"s256"}),
+    exchange: (code, verifier) => session("pkce",{auth_code:code,code_verifier:verifier}),
+    refresh: token => session("refresh_token",{refresh_token:token}),
     async daily(token) {
       if (!token) throw new Error("Login required");
       const rows = await post("/rest/v1/rpc/usage_daily",{},token);

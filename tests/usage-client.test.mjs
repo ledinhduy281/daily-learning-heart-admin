@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {usageClient} from "../usage-client.mjs";
+import {createHash} from "node:crypto";
+import {createPkce, readCallback, usageClient} from "../usage-client.mjs";
 
 const url = "https://example.supabase.co/";
 const key = "sb_publishable_test";
@@ -14,37 +15,60 @@ test("usage configuration rejects empty, off-domain, and secret keys", () => {
   assert.ok(usageClient(url,jwtWithRole("anon")));
 });
 
-test("OTP does not create users and only an owner session goes to the stats RPC", async () => {
+test("PKCE generates a SHA-256 challenge and removes callback credentials from the URL", async () => {
+  const {verifier,challenge} = await createPkce();
+  assert.match(verifier,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal(challenge,createHash("sha256").update(verifier).digest("base64url"));
+  assert.deepEqual(readCallback("https://admin.example/usage.html?lang=en&code=once"),{
+    code:"once",error:false,url:"https://admin.example/usage.html?lang=en"
+  });
+  assert.deepEqual(readCallback("https://admin.example/usage.html#error_code=otp_expired&error_description=Expired"),{
+    code:null,error:true,url:"https://admin.example/usage.html"
+  });
+  assert.equal(readCallback("https://admin.example/usage.html#access_token=ignored&refresh_token=ignored").url,
+    "https://admin.example/usage.html");
+});
+
+test("magic-link login uses the allowlisted redirect, exchanges PKCE, and refreshes the owner session", async () => {
   const requests = [];
   const rows = [{date:"2026-11-28",dau:0,wau:2,mau:4,fresh:0,returning:0}];
   const email = "owner@example.com";
   const ok = (body,status = 200) => ({ok:true,status,json:async () => body});
   const client = usageClient(url,key,async (url,request) => {
     requests.push({path:new URL(url).pathname,query:new URL(url).search,...request,body:JSON.parse(request.body)});
-    if (url.endsWith("/verify")) return ok({access_token:"test-access",refresh_token:"not-used"});
+    if (url.endsWith("grant_type=pkce")) return ok({access_token:"test-access",refresh_token:"test-refresh",expires_in:3600});
+    if (url.endsWith("grant_type=refresh_token")) return ok({access_token:"new-access",refresh_token:"new-refresh",expires_in:3600});
     if (url.endsWith("/usage_daily")) return ok(rows);
     if (url.includes("/logout")) return ok(null,204);
     return ok({});
   });
   await assert.rejects(client.daily(""),/Login required/);
   assert.equal(requests.length,0);
-  await client.sendCode(email);
-  const token = await client.verifyCode(email,"123456");
-  assert.equal(token,"test-access");
-  assert.deepEqual(await client.daily(token),rows);
-  await client.signOut(token);
+  const redirect = "https://admin.example/usage.html";
+  await client.sendLink(email,redirect,"challenge");
+  const session = await client.exchange("once","verifier");
+  assert.equal(session.accessToken,"test-access");
+  assert.equal(session.refreshToken,"test-refresh");
+  assert.ok(session.expiresAt > Date.now());
+  assert.deepEqual(await client.daily(session.accessToken),rows);
+  const refreshed = await client.refresh(session.refreshToken);
+  assert.equal(refreshed.refreshToken,"new-refresh");
+  await client.signOut(refreshed.accessToken);
   assert.deepEqual(requests.map(({path,query,body}) => [path+query,body]),[
-    ["/auth/v1/otp",{email,create_user:false}],["/auth/v1/verify",{email,token:"123456",type:"email"}],
-    ["/rest/v1/rpc/usage_daily",{}],["/auth/v1/logout?scope=local",{}]
+    ["/auth/v1/otp?redirect_to=https%3A%2F%2Fadmin.example%2Fusage.html",{email,create_user:false,code_challenge:"challenge",code_challenge_method:"s256"}],
+    ["/auth/v1/token?grant_type=pkce",{auth_code:"once",code_verifier:"verifier"}],
+    ["/rest/v1/rpc/usage_daily",{}],["/auth/v1/token?grant_type=refresh_token",{refresh_token:"test-refresh"}],
+    ["/auth/v1/logout?scope=local",{}]
   ]);
-  assert.deepEqual(requests.map(x => x.headers.Authorization),[undefined,undefined,"Bearer test-access","Bearer test-access"]);
+  assert.deepEqual(requests.map(x => x.headers.Authorization),[undefined,undefined,"Bearer test-access",undefined,"Bearer new-access"]);
   assert.ok(requests.every(x => x.headers.apikey === key && x.cache === "no-store"));
 });
 
-test("non-owner access, verify errors and malformed totals are rejected", async () => {
+test("non-owner access, malformed sessions and malformed totals are rejected", async () => {
   const denied = usageClient(url,key,async () => ({ok:false,status:403}));
   await assert.rejects(denied.daily("test"),/403/);
   const malformed = usageClient(url,key,async () => ({ok:true,status:200,json:async () => ({})}));
-  await assert.rejects(malformed.verifyCode("owner@example.com","123456"),/access token/);
+  await assert.rejects(malformed.exchange("once","verifier"),/valid session/);
+  await assert.rejects(malformed.refresh("test"),/valid session/);
   await assert.rejects(malformed.daily("test"),/Invalid usage data/);
 });
