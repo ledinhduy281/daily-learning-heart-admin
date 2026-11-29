@@ -9,27 +9,65 @@
         "state": "ok",
         "slo": "missing"
       },
-      "checkedAt": "2026-11-29T14:00:26.593Z"
+      "checkedAt": "2026-11-29T14:29:07.635Z",
+      "firstLiveObservedAt": "2026-11-29T14:29:07.635Z",
+      "lessonId": "ebm-2026-11-29-p4-focused",
+      "quizStored": 2,
+      "quizValid": 2,
+      "snapshotDate": "2026-11-29",
+      "sources": {
+        "pubmed": {
+          "status": "ok",
+          "records": 60
+        },
+        "clinicaltrials": {
+          "status": "ok",
+          "records": 50
+        },
+        "openfda": {
+          "status": "ok",
+          "records": 50
+        }
+      }
     }
   },
   "workflows": {
     "daily_refresh.yml": {
+      "id": 46268415790,
+      "attempt": 1,
       "status": "completed",
       "conclusion": "success",
+      "startedAt": "2026-11-29T13:37:08Z",
       "updated": "2026-11-29T13:43:48Z",
       "url": "https://github.com/ledinhduy281/daily-learning-heart/actions/runs/46268415790"
     },
     "evidence_pipeline.yml": {
+      "id": 46268995434,
+      "attempt": 1,
       "status": "completed",
       "conclusion": "success",
+      "startedAt": "2026-11-29T13:43:51Z",
       "updated": "2026-11-29T13:43:58Z",
       "url": "https://github.com/ledinhduy281/daily-learning-heart/actions/runs/46268995434"
     },
     "pages.yml": {
+      "id": 46269007978,
+      "attempt": 1,
       "status": "completed",
       "conclusion": "success",
+      "startedAt": "2026-11-29T13:44:00Z",
       "updated": "2026-11-29T13:44:06Z",
       "url": "https://github.com/ledinhduy281/daily-learning-heart/actions/runs/46269007978"
     }
+  },
+  "workflowRuns": {
+    "daily_refresh.yml": {},
+    "evidence_pipeline.yml": {},
+    "pages.yml": {}
+  },
+  "workflowObservedSince": {
+    "daily_refresh.yml": "2026-11-29T14:29:07.810Z",
+    "evidence_pipeline.yml": "2026-11-29T14:29:07.810Z",
+    "pages.yml": "2026-11-29T14:29:07.810Z"
   }
 }
