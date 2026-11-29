@@ -18,7 +18,8 @@ const vi = {
   sourceTrend:"Số bản ghi theo ngày", sourceTimeline:"Trạng thái nguồn theo ngày", sloTimeline:"Kết quả SLO theo ngày",
   firstLive:"Lần đầu thấy bài trên Pages so với 07:30", observationNote:"Giờ VN. Đây là giờ quan sát, không phải giờ triển khai.",
   outcomes:"Kết quả lượt chạy", duration:"Thời lượng (phút)", durationNote:"Từ lúc bắt đầu đến khi job cuối kết thúc; bỏ trống nếu thiếu mốc thời gian.",
-  success:"Thành công", failure:"Thất bại", other:"Khác"
+  success:"Thành công", failure:"Thất bại", other:"Khác",
+  chartTable:"Xem bảng dữ liệu", chartTableHint:"Mở bảng dữ liệu dưới biểu đồ để đọc giá trị theo ngày."
 };
 const en = {
   heading:"Operational status", subtitle:"Monitor lessons, input sources and publication targets.", stats:"Usage metrics · owner only",
@@ -37,7 +38,8 @@ const en = {
   sourceTrend:"Daily record counts", sourceTimeline:"Daily source status", sloTimeline:"Daily SLO results",
   firstLive:"First seen on Pages vs. 07:30", observationNote:"Vietnam time. Observation time is not the deployment time.",
   outcomes:"Run outcomes", duration:"Duration (minutes)", durationNote:"From run start to the last job completion; missing timestamps are not plotted.",
-  success:"Success", failure:"Failure", other:"Other"
+  success:"Success", failure:"Failure", other:"Other",
+  chartTable:"View data table", chartTableHint:"Open the data table below for values by date."
 };
 const $ = id => document.getElementById(id);
 let lang = "vi";

@@ -1,8 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {publicSeries, usageSeries} from "../charts.mjs";
+import {chartRows, publicSeries, usageSeries} from "../charts.mjs";
 
 const now = new Date("2026-11-28T12:00:00+07:00");
+test("chart tables include missing data, zeros, and multiple values on the same date", () => {
+  const days = ["2026-11-27","2026-11-28"];
+  const number = value => value.toFixed(1);
+  assert.deepEqual(chartRows(days,[[null,0],[[],[3.5,5]]],number,"Missing"),
+    [["2026-11-27","Missing","Missing"],["2026-11-28","0.0","3.5, 5.0"]]);
+  assert.deepEqual(chartRows(days,[["stale","ok"]],value => ({stale:"Stale",ok:"Current"})[value],"Missing"),
+    [["2026-11-27","Stale"],["2026-11-28","Current"]]);
+});
 test("public chart data distinguishes zero from missing and converts VN timestamps", () => {
   const history = {
     days:{"2026-11-28":{

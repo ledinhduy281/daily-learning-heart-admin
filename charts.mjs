@@ -60,6 +60,7 @@ const statePalette = {
   deploy_failed:"#a32940", missed:"#a32940", unavailable:"#a32940", no_data:"#cbd8dc", missing:"#cbd8dc"
 };
 const make = (tag,value) => Object.assign(document.createElement(tag),{textContent:value});
+let chartId = 0;
 const svgNode = (tag, attrs, label) => {
   const el = document.createElementNS("http://www.w3.org/2000/svg",tag);
   for (const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
@@ -94,6 +95,33 @@ function dateLabels(svg, days, y) {
   label(svg,54,y,days[0]);
   label(svg,426,y,days.at(-1),"end");
 }
+export function chartRows(days, series, display, missing) {
+  return days.map((day,i) => [day,...series.map(row => {
+    const value = row[i];
+    return Array.isArray(value) ? value.map(display).join(", ") || missing :
+      value == null ? missing : String(display(value));
+  })]);
+}
+function appendChartTable(figure, svg, title, days, series, names, t, display) {
+  const description = make("p",t.chartTableHint);
+  description.className = "visually-hidden";
+  description.id = `chart-description-${++chartId}`;
+  svg.setAttribute("aria-describedby",description.id);
+  const details = make("details","");
+  const table = make("table","");
+  const header = table.createTHead().insertRow();
+  for (const name of [t.date,...names]) header.append(Object.assign(make("th",name),{scope:"col"}));
+  const body = table.createTBody();
+  for (const [date,...values] of chartRows(days,series,display,t.missing)) {
+    const row = body.insertRow();
+    row.append(Object.assign(make("th",date),{scope:"row"}),...values.map(value => make("td",value)));
+  }
+  const caption = table.createCaption();
+  caption.textContent = title;
+  caption.className = "visually-hidden";
+  details.append(make("summary",t.chartTable),table);
+  figure.append(description,details);
+}
 export function statusChart(title, days, series, names, t, keys) {
   const height = series.length*43+28;
   const {svg,figure} = frame(title,height,keys.map(key => [t[key],statePalette[key]]));
@@ -104,6 +132,7 @@ export function statusChart(title, days, series, names, t, keys) {
     },`${days[j]} · ${names[i]} · ${t[state]}`)));
   });
   dateLabels(svg,days,height-6);
+  appendChartTable(figure,svg,title,days,series,names,t,value => t[value]);
   return figure;
 }
 export function numericChart(title, days, series, names, t, {deadline, format, dots = false, note = ""} = {}) {
@@ -137,5 +166,6 @@ export function numericChart(title, days, series, names, t, {deadline, format, d
     });
   });
   dateLabels(svg,days,158);
+  appendChartTable(figure,svg,title,days,series,names,t,display);
   return figure;
 }
