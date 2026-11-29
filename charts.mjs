@@ -54,10 +54,11 @@ export function usageSeries(dailyTotals, now) {
   return {days,...Object.fromEntries(metrics.map(key => [key,days.map(date => number(totals.get(date)?.[key]))]))};
 }
 
-const palette = ["#16665e","#384a9f","#a34714","#89466d","#54656d"];
+const palette = ["green","blue","orange","purple","gray"].map(color => `var(--chart-${color})`);
 const statePalette = {
-  ok:"#16665e", met:"#16665e", partial:"#955409", stale:"#955409",
-  deploy_failed:"#a32940", missed:"#a32940", unavailable:"#a32940", no_data:"#cbd8dc", missing:"#cbd8dc"
+  ok:palette[0], met:palette[0], partial:palette[2], stale:palette[2],
+  deploy_failed:"var(--color-chart-deadline)", missed:"var(--color-chart-deadline)",
+  unavailable:"var(--color-chart-deadline)", no_data:"var(--chart-empty)", missing:"var(--chart-empty)"
 };
 const make = (tag,value) => Object.assign(document.createElement(tag),{textContent:value});
 let chartId = 0;
@@ -87,7 +88,7 @@ function frame(title, height, legend, note) {
   return {figure,svg};
 }
 function label(svg, x, y, value, anchor = "start") {
-  const text = svgNode("text",{x,y,fill:"#365854","text-anchor":anchor});
+  const text = svgNode("text",{x,y,fill:"var(--color-ink-mute)","text-anchor":anchor});
   text.textContent = value;
   svg.append(text);
 }
@@ -146,11 +147,11 @@ export function numericChart(title, days, series, names, t, {deadline, format, d
   const x = i => 54+i*372/(days.length-1);
   const y = value => 137-value/max*116;
   for (const value of [0,max]) {
-    svg.append(svgNode("line",{x1:54,x2:426,y1:y(value),y2:y(value),stroke:"#d5e3e3"}));
+    svg.append(svgNode("line",{x1:54,x2:426,y1:y(value),y2:y(value),stroke:"var(--color-hairline)"}));
     label(svg,49,y(value)+5,display(value),"end");
   }
   if (deadline !== undefined) {
-    svg.append(svgNode("line",{x1:54,x2:426,y1:y(deadline),y2:y(deadline),stroke:"#a32940","stroke-dasharray":"5 4"},display(deadline)));
+    svg.append(svgNode("line",{x1:54,x2:426,y1:y(deadline),y2:y(deadline),stroke:"var(--color-chart-deadline)","stroke-dasharray":"5 4"},display(deadline)));
   }
   series.forEach((row,i) => {
     let prev = null;

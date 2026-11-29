@@ -48,6 +48,12 @@ export function usageClient(url, key, load = fetch) {
       {email,create_user:false,code_challenge:challenge,code_challenge_method:"s256"}),
     exchange: (code, verifier) => session("pkce",{auth_code:code,code_verifier:verifier}),
     refresh: token => session("refresh_token",{refresh_token:token}),
+    async snapshot(token) {
+      if (!token) throw new Error("Login required");
+      const data = await post("/rest/v1/rpc/admin_snapshot",{},token);
+      if (data !== null && (typeof data !== "object" || Array.isArray(data))) throw new Error("Invalid status snapshot");
+      return data;
+    },
     async daily(token) {
       if (!token) throw new Error("Login required");
       const rows = await post("/rest/v1/rpc/usage_daily",{},token);

@@ -72,3 +72,19 @@ test("non-owner access, malformed sessions and malformed totals are rejected", a
   await assert.rejects(malformed.refresh("test"),/valid session/);
   await assert.rejects(malformed.daily("test"),/Invalid usage data/);
 });
+
+test("private status RPC requires a bearer token and distinguishes denial from an empty snapshot", async () => {
+  const snapshot = {days:{},current:{archive:7}};
+  const replies = [Response.json(null),Response.json(snapshot),new Response(null,{status:403}),Response.json([])];
+  const client = usageClient(url,key,async (path,options) => {
+    assert.equal(path,"https://example.supabase.co/rest/v1/rpc/admin_snapshot");
+    assert.equal(options.headers.Authorization,"Bearer owner-token");
+    assert.equal(options.cache,"no-store");
+    return replies.shift();
+  });
+  await assert.rejects(client.snapshot(""),/Login required/);
+  assert.equal(await client.snapshot("owner-token"),null);
+  assert.deepEqual(await client.snapshot("owner-token"),snapshot);
+  await assert.rejects(client.snapshot("owner-token"),/403/);
+  await assert.rejects(client.snapshot("owner-token"),/Invalid status snapshot/);
+});
