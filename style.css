@@ -27,6 +27,7 @@ section { min-width:0; background:white; border:1px solid #d5e3e3; border-radius
 dl { margin:0; }
 dl div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; padding:8px 0; border-bottom:1px solid #e8efef; }
 dt { font-weight:650; }
+#run-data dt { overflow-wrap:anywhere; }
 dd { margin:0; overflow-wrap:anywhere; }
 details { margin-top:14px; }
 summary { font-weight:650; cursor:pointer; }
