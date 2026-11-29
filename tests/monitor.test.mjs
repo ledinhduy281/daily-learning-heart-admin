@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {bundle, classify, dates, evidenceState, lessonFor, summary, update, windowDays} from "../monitor.mjs";
 
 const empty = {days:{}};
@@ -52,4 +53,11 @@ test("a rate-limited Actions read does not erase the last known run", () => {
   const prev = {days:{},workflows:{"pages.yml":{conclusion:"success"}}};
   const next = update(prev,{...sample("ok","ok"),workflows:{"pages.yml":null}},at("10:18"));
   assert.equal(next.workflows["pages.yml"].conclusion,"success");
+});
+test("the public page reads sampled workflow results and declares a favicon", () => {
+  const dashboard = readFileSync(new URL("../dashboard.mjs",import.meta.url),"utf8");
+  const page = readFileSync(new URL("../index.html",import.meta.url),"utf8");
+  assert.match(dashboard,/history\.workflows/);
+  assert.doesNotMatch(dashboard,/runStatus|api\.github\.com/);
+  assert.match(page,/<link rel="icon"[^>]+href="data:image\/svg\+xml,/);
 });

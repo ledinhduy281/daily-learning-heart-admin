@@ -1,4 +1,4 @@
-import {dates, lessonFor, live, read, readBundle, runStatus, summary, windowDays, workflows} from "./monitor.mjs";
+import {dates, lessonFor, live, read, readBundle, summary, windowDays, workflows} from "./monitor.mjs";
 
 const vi = {
   heading:"Trạng thái vận hành", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.", stats:"Số liệu sử dụng · chủ tài khoản",
@@ -27,7 +27,6 @@ const en = {
 const $ = id => document.getElementById(id);
 let lang = "vi";
 let data = {}, quiz = {}, evidence = {}, history = {}, valid = null, active = null, sets = [];
-let runs = [];
 const fallback = promise => promise.catch(() => null);
 const placeholder = "—";
 function rows(el, entries) {
@@ -77,7 +76,7 @@ function render() {
     [t.europe,active ? (active.guideline_evolution?.current_guideline?.licensed_recommendation ||
       Object.keys(active.supporting_evidence?.licensed_excerpts || {}).length ? t.licensed_full_text : t.gap) : t.missing]
   ]);
-  rows($("run-data"),workflows.map((file,i) => [file,runLink(file,runs[i] || history.workflows?.[file],t)]));
+  rows($("run-data"),workflows.map(file => [file,runLink(file,history.workflows?.[file],t)]));
   rows($("slo-data"),[...["lesson","evidence"].map(kind => {
     const s = summary(history,kind,now);
     const time = kind === "lesson" ? "07:30" : "10:00";
@@ -112,12 +111,11 @@ window.addEventListener("message", event => {
   if (event.data?.type === "count" && Number.isInteger(event.data.count)) { valid = event.data.count; render(); }
 });
 render();
-[data,quiz,evidence,history,...runs] = await Promise.all([
+[data,quiz,evidence,history] = await Promise.all([
   fallback(readBundle(live,"data/briefings.js","EBM_BRIEFINGS_DATA")),
   fallback(readBundle(live,"data/quiz_sets.js","EBM_QUIZ_SETS")),
   fallback(read(live+"data/pipeline/briefing.json")),
-  fallback(read("history.json")),
-  ...workflows.map(runStatus)
+  fallback(read("history.json"))
 ]);
 history ||= {};
 active = lessonFor(data,dates(new Date()).date);
