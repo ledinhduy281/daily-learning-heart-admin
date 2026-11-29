@@ -6,7 +6,6 @@
   <title>Daily Learning Heart · Status</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23124e4a'/%3E%3Cpath d='M5 17h7l3-8 4 14 3-6h5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
-  <script src="config.js" defer></script>
   <script type="module" src="dashboard.mjs"></script>
 </head>
 <body>
@@ -23,7 +22,7 @@
     <section id="sources" hidden><h2 id="source-title"></h2><dl id="source-data"></dl><div id="sources-charts" class="panels"></div></section>
     <section id="workflows" hidden><h2 id="run-title"></h2><dl id="run-data"></dl><div id="workflows-charts" class="panels"></div></section>
     <section id="slo" hidden><h2 id="slo-title"></h2><p id="slo-note"></p><dl id="slo-data"></dl><div id="slo-charts" class="panels"></div><details><summary id="history-title"></summary><table><thead><tr><th id="date-title" scope="col"></th><th id="lesson-title" scope="col"></th><th id="evidence-title" scope="col"></th></tr></thead><tbody id="history"></tbody></table></details></section>
-    <section id="usage" hidden><h2 id="usage-title"></h2><p id="usage-note"></p><a id="stats" hidden></a><p id="usage-unconfigured" hidden></p></section>
+    <section id="usage" hidden><h2 id="usage-title"></h2><p id="usage-note"></p><a id="stats" href="usage.html"></a></section>
   </main>
   <iframe title="Quiz validation" id="validator" sandbox="allow-scripts" src="validate.html" hidden></iframe>
 </body>

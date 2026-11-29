@@ -116,6 +116,11 @@ export function windowDays(now) {
   const end = Date.parse(dates(now).date + "T00:00:00Z");
   return Array.from({length:30}, (_,i) => new Date(end - i*86400000).toISOString().slice(0,10));
 }
+export function recentSloMisses(history, now) {
+  return windowDays(now).slice(0,2).reverse().flatMap(date =>
+    Object.keys(deadlines).filter(kind => history.days?.[date]?.[kind]?.slo === "missed")
+      .map(kind => `${date}:${kind}`));
+}
 export function summary(history, kind, now) {
   const counts = {met:0, missed:0, missing:0};
   for (const date of windowDays(now)) counts[history.days?.[date]?.[kind]?.slo || "missing"]++;

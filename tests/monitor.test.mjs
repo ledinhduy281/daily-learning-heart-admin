@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {bundle, classify, dates, evidenceState, lessonFor, runStatus, sourceSnapshot, summary, update, windowDays} from "../monitor.mjs";
+import {bundle, classify, dates, evidenceState, lessonFor, recentSloMisses, runStatus, sourceSnapshot, summary, update, windowDays} from "../monitor.mjs";
 
 const empty = {days:{}};
 const sample = (lesson,evidence) => ({lesson,evidence,workflows:{}});
@@ -61,6 +61,16 @@ test("the 95% target distinguishes one miss from two with full coverage", () => 
   assert.equal(summary({days},"lesson",now).meetsTarget,true);
   days["2026-11-27"].lesson.slo = "missed";
   assert.equal(summary({days},"lesson",now).meetsTarget,false);
+});
+test("alerts include only observed misses in today and yesterday's VN dates", () => {
+  const history = {days:{
+    "2026-11-26":{lesson:{slo:"missed"}},
+    "2026-11-27":{lesson:{slo:"missed"},evidence:{slo:"missing"}},
+    "2026-11-28":{lesson:{slo:"met"},evidence:{slo:"missed"}},
+    "2026-11-29":{evidence:{slo:"missed"}}
+  }};
+  assert.deepEqual(recentSloMisses(history,at("00:01")),["2026-11-27:lesson","2026-11-28:evidence"]);
+  assert.deepEqual(recentSloMisses({},at("00:01")),[]);
 });
 test("a rate-limited Actions read does not erase the last known run", () => {
   const prev = {days:{},workflows:{"pages.yml":{conclusion:"success"}}};
