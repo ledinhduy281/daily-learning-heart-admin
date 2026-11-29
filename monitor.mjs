@@ -56,15 +56,15 @@ export async function runStatus(file, since, previous = {}, load = read) {
     }));
     const completed = runs.filter(run => run.status === "completed" && since && run.updated >= since &&
       Number.isInteger(run.id) && Number.isInteger(run.attempt));
-    for (const [i,run] of completed.entries()) {
+    for (const run of completed) {
       run.completedAt = previous[`${run.id}:${run.attempt}`]?.completedAt ?? null;
-      if (run.completedAt || i >= 10) continue;
+    }
+    for (const run of completed.filter(run => !run.completedAt).slice(0,10)) {
       try {
         const {jobs} = await load(`${base}/runs/${run.id}/attempts/${run.attempt}/jobs?per_page=100`);
         run.completedAt = jobs.map(job => job.completed_at).filter(Boolean).sort().at(-1) ?? null;
       } catch { break; }
     }
-    for (const run of completed) run.completedAt ||= previous[`${run.id}:${run.attempt}`]?.completedAt ?? null;
     return {latest:runs[0] || null,runs:completed};
   } catch { return null; }
 }

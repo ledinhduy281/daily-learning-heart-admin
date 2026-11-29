@@ -117,6 +117,26 @@ test("workflow samples baseline without backfill, then deduplicate attempts and 
   assert.equal(gap.workflowRuns[name]["42:2"].completedAt,completed);
   assert.deepEqual(update(gap,{...sample("ok","ok"),workflowRuns:{}},new Date("2026-12-28T12:00:00+07:00")).workflowRuns[name],{});
 });
+test("cached durations do not consume the ten job requests per workflow sampling pass", async () => {
+  const completedAt = at("08:15").toISOString();
+  const apiRuns = Array.from({length:12},(_,i) => ({
+    id:i+1,run_attempt:1,status:"completed",conclusion:"success",updated_at:completedAt
+  }));
+  let jobRequests = 0;
+  const load = url => {
+    if (!url.includes("/jobs")) return {workflow_runs:apiRuns};
+    jobRequests++;
+    return {jobs:[{completed_at:completedAt}]};
+  };
+  const since = at("07:00").toISOString();
+  const first = await runStatus("pages.yml",since,{},load);
+  assert.equal(jobRequests,10);
+  assert.equal(first.runs[10].completedAt,null);
+  const cached = Object.fromEntries(first.runs.map(run => [`${run.id}:1`,run]));
+  const second = await runStatus("pages.yml",since,cached,load);
+  assert.equal(jobRequests,12);
+  assert.ok(second.runs.every(run => run.completedAt === completedAt));
+});
 test("the public page reads sampled workflow results and declares a favicon", () => {
   const dashboard = readFileSync(new URL("../dashboard.mjs",import.meta.url),"utf8");
   const page = readFileSync(new URL("../index.html",import.meta.url),"utf8");
