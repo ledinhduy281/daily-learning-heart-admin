@@ -1,3 +1,12 @@
+import {execFileSync} from "node:child_process";
+
+export function seedHistory(cwd) {
+  const git = args => execFileSync("git",args,{cwd,encoding:"utf8"});
+  const revision = git(["log","-1","--first-parent","--no-renames","--diff-filter=AM","--format=%H","HEAD","--","history.json"]).trim();
+  if (!revision) throw new Error("No Git history.json snapshot found for the initial import");
+  return JSON.parse(git(["show",`${revision}:history.json`]));
+}
+
 function keyHeaders(key) {
   if (/^sb_secret_[\w-]+$/.test(key)) return {apikey:key};
   try {

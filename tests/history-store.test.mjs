@@ -1,10 +1,33 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import test from "node:test";
-import {historyStore} from "../history-store.mjs";
+import {historyStore, seedHistory} from "../history-store.mjs";
 
 const url = "https://test.supabase.co";
 const key = "sb_secret_test";
+
+test("first import uses the last snapshot on the deployed branch before deletion", t => {
+  const cwd = mkdtempSync(join(tmpdir(),"dlh-history-seed-"));
+  t.after(() => rmSync(cwd,{recursive:true,force:true}));
+  const git = (...args) => execFileSync("git",args,{cwd,stdio:"pipe",env:{
+    ...process.env,GIT_AUTHOR_NAME:"Test",GIT_AUTHOR_EMAIL:"test@example.com",
+    GIT_COMMITTER_NAME:"Test",GIT_COMMITTER_EMAIL:"test@example.com"
+  }});
+  const path = join(cwd,"history.json");
+  git("init","-q","-b","main");
+  writeFileSync(path,JSON.stringify({days:{"2026-11-29":{}}}));
+  git("add","history.json");
+  git("commit","-qm","Public snapshot at PR base");
+  const cutover = {days:{"2026-11-29":{},"2026-11-30":{lesson:{slo:"missed"}}}};
+  writeFileSync(path,JSON.stringify(cutover));
+  git("commit","-qam","Monitor run after PR base");
+  rmSync(path);
+  git("commit","-qam","Private admin cutover");
+  assert.deepEqual(seedHistory(cwd),cutover);
+});
 
 test("monitor requires a server key and reads and upserts the singleton snapshot", async () => {
   assert.throws(() => historyStore(url,""),/Missing GitHub Actions secret SUPABASE_SERVICE_ROLE_KEY/);

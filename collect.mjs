@@ -1,8 +1,7 @@
-import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {supabaseUrl} from "./config.mjs";
-import {historyStore} from "./history-store.mjs";
+import {historyStore, seedHistory} from "./history-store.mjs";
 import {classify, dates, evidenceState, lessonFor, live, main, read, readBundle, runStatus, sourceSnapshot, update, workflows} from "./monitor.mjs";
 
 const fallback = promise => promise.catch(() => null);
@@ -12,7 +11,7 @@ const validatorModule = async (file, digest) => {
   return createHash("sha256").update(script).digest("hex") === digest ? script : null;
 };
 const store = historyStore(supabaseUrl,process.env.SUPABASE_SERVICE_ROLE_KEY);
-const previous = await store.read() ?? JSON.parse(execFileSync("git",["show","38d518793262addc5d31afd5fef391d521549d6d:history.json"],{encoding:"utf8"}));
+const previous = await store.read() ?? seedHistory();
 const [lessonReading, mainLesson, evidenceReading, mainEvidence, quizBundle, distractors, validator, ...runs] = await Promise.all([
   observe(readBundle(live, "data/briefings.js", "EBM_BRIEFINGS_DATA")),
   fallback(readBundle(main, "data/briefings.js", "EBM_BRIEFINGS_DATA")),
