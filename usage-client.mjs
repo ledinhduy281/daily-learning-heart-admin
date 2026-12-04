@@ -45,13 +45,14 @@ export function usageClient(url, key, load = fetch) {
       ...(dataRequest ? {signal:AbortSignal.timeout(12000)} : {})});
     if (!result.ok) {
       const error = new Error(`Supabase HTTP ${result.status}`);
+      error.status = result.status;
       if (dataRequest) error.code = (await result.json().catch(() => null))?.code;
       throw error;
     }
     return result.status === 204 ? null : result.json();
   }
-  async function session(grant, body) {
-    const data = await post(`/auth/v1/token?grant_type=${grant}`,body);
+  async function session(path, body) {
+    const data = await post(path,body);
     if (!data?.access_token || !data.refresh_token || !Number.isFinite(data.expires_in) || data.expires_in <= 0) {
       throw new Error("Supabase did not return a valid session");
     }
@@ -61,8 +62,9 @@ export function usageClient(url, key, load = fetch) {
   return {
     sendLink: (email, redirect, challenge) => post(`/auth/v1/otp?${new URLSearchParams({redirect_to:redirect})}`,
       {email,create_user:false,code_challenge:challenge,code_challenge_method:"s256"}),
-    exchange: (code, verifier) => session("pkce",{auth_code:code,code_verifier:verifier}),
-    refresh: token => session("refresh_token",{refresh_token:token}),
+    verifyOtp: (email, token) => session("/auth/v1/verify",{email,token,type:"email"}),
+    exchange: (code, verifier) => session("/auth/v1/token?grant_type=pkce",{auth_code:code,code_verifier:verifier}),
+    refresh: token => session("/auth/v1/token?grant_type=refresh_token",{refresh_token:token}),
     async snapshot(token) {
       if (!token) throw new Error("Login required");
       const data = await post("/rest/v1/rpc/admin_snapshot",{},token);

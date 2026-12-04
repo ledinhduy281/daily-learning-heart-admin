@@ -5,12 +5,15 @@ import {createPkce, readCallback, resultCsv, usageClient} from "./usage-client.m
 
 const vi = {
   heading:"Quản trị", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.",
-  login:"Đăng nhập", loginIntro:"Chỉ chủ tài khoản được phép truy cập. Mở liên kết đăng nhập từ email bằng trình duyệt này.",
-  email:"Email", send:"Gửi liên kết đăng nhập", signOut:"Đăng xuất", light:"Giao diện sáng", dark:"Giao diện tối",
+  login:"Đăng nhập", loginIntro:"Chỉ chủ tài khoản được phép truy cập. Nhập email để nhận mã đăng nhập.",
+  email:"Email", send:"Gửi mã", resend:"Gửi lại mã", wait:seconds => `Gửi lại sau ${seconds} giây`,
+  changeEmail:"Đổi email", code:"Mã 6 chữ số", verify:"Xác nhận mã", signOut:"Đăng xuất", light:"Giao diện sáng", dark:"Giao diện tối",
   unconfigured:"Trang quản trị chưa được cấu hình.", checking:"Đang xử lý…",
-  linkSent:"Nếu địa chỉ được phép đăng nhập, hãy kiểm tra email.",
-  sendError:"Không gửi được liên kết. Vui lòng thử lại sau.",
-  loginError:"Không thể mở trang quản trị. Dùng tài khoản chủ sở hữu và yêu cầu liên kết mới nếu cần.",
+  linkSent:"Nếu email được phép đăng nhập, hãy kiểm tra hộp thư. Bạn có thể nhập mã hoặc mở liên kết trong cùng trình duyệt.",
+  sendError:"Không gửi được mã. Vui lòng thử lại sau.",
+  sendLimited:"Vui lòng đợi trước khi yêu cầu mã mới.",
+  codeError:"Không xác nhận được mã. Kiểm tra mã mới nhất hoặc yêu cầu gửi lại.",
+  loginError:"Không thể mở trang quản trị. Hãy dùng tài khoản chủ sở hữu và yêu cầu mã mới nếu cần.",
   noSnapshot:"Chưa có bản ghi trạng thái.", usageError:"Không tải được số liệu sử dụng.",
   active:"Trình duyệt hoạt động", cohort:"Trình duyệt mới và quay lại theo ngày", fresh:"Mới", returning:"Quay lại",
   app:"Dữ liệu ứng dụng", source:"Nguồn dữ liệu", run:"GitHub Actions", slo:"Mục tiêu vận hành", note:"95% trong 30 ngày; thiếu phép đo không tính là 0 và chưa đủ để kết luận đạt mục tiêu. Không cam kết SLA.",
@@ -36,12 +39,15 @@ const vi = {
 };
 const en = {
   heading:"Admin", subtitle:"Monitor lessons, input sources and publication targets.",
-  login:"Sign in", loginIntro:"Owner access only. Open the emailed sign-in link in this browser.",
-  email:"Email", send:"Send sign-in link", signOut:"Sign out", light:"Light theme", dark:"Dark theme",
+  login:"Sign in", loginIntro:"Owner access only. Enter your email to receive a sign-in code.",
+  email:"Email", send:"Send code", resend:"Resend code", wait:seconds => `Send again in ${seconds}s`,
+  changeEmail:"Change email", code:"6-digit code", verify:"Verify code", signOut:"Sign out", light:"Light theme", dark:"Dark theme",
   unconfigured:"The admin site is not configured.", checking:"Working…",
-  linkSent:"If the address is eligible to sign in, check your email.",
-  sendError:"Could not send the link. Please try again later.",
-  loginError:"Could not open the dashboard. Use the owner account and request a new link if needed.",
+  linkSent:"If the address is eligible to sign in, check your inbox. Enter the code or open the link in this browser.",
+  sendError:"Could not send the code. Please try again later.",
+  sendLimited:"Please wait before requesting another code.",
+  codeError:"Could not verify the code. Check the latest code or request a new one.",
+  loginError:"Could not open the dashboard. Use the owner account and request a new code if needed.",
   noSnapshot:"No status snapshot has been collected yet.", usageError:"Could not load usage metrics.",
   active:"Active browsers", cohort:"New and returning browsers by day", fresh:"New", returning:"Returning",
   app:"App data", source:"Input sources", run:"GitHub Actions", slo:"Service objectives", note:"95% over 30 days; missing observations are not zero and prevent an overall pass. No SLA commitment.",
@@ -88,6 +94,7 @@ if (callback.url !== location.href) window.history.replaceState(null,"",callback
 let lang = (new URLSearchParams(location.search).get("lang") ?? localStorage.getItem(langKey)) === "en" ? "en" : "vi";
 let dark = (localStorage.getItem(themeKey) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
 let history = null, totals = null, session = null, refreshTimer, busy = false, message = "";
+let pendingOtp = null, resendAt = 0, resendTimer;
 const placeholder = "—";
 const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage",raw:"raw"};
 const tabLinks = [...$("tabs").querySelectorAll("a")];
@@ -257,6 +264,18 @@ function renderCharts(t, now, history) {
       return [Math.floor(min/60),min%60].map(n => String(n).padStart(2,"0")).join(":");
     }}));
 }
+function renderSendButton() {
+  const t = lang === "vi" ? vi : en;
+  const seconds = Math.max(0,Math.ceil((resendAt-Date.now())/1000));
+  $("send-link").disabled = busy || seconds > 0;
+  $("send-link").textContent = seconds > 0 ? t.wait(seconds) : pendingOtp ? t.resend : t.send;
+  if (!seconds) clearInterval(resendTimer);
+}
+function startResendCooldown() {
+  resendAt = Date.now()+60_000;
+  clearInterval(resendTimer);
+  resendTimer = setInterval(renderSendButton,1000);
+}
 function render() {
   const t = lang === "vi" ? vi : en;
   document.documentElement.lang = lang;
@@ -271,11 +290,21 @@ function render() {
   $("sign-out").disabled = busy;
   $("login").hidden = Boolean(session);
   $("dashboard").hidden = !session;
-  $("request-link").hidden = !client || busy;
+  $("request-link").hidden = !client;
+  $("verify-code").hidden = !pendingOtp;
+  $("email").readOnly = Boolean(pendingOtp);
+  $("email").disabled = busy;
+  $("email-code").disabled = busy;
+  $("submit-code").disabled = busy;
+  $("change-email").hidden = !pendingOtp;
+  $("change-email").disabled = busy;
   $("login-title").textContent = t.login;
   $("login-intro").textContent = t.loginIntro;
   $("email-label").textContent = t.email;
-  $("send-link").textContent = t.send;
+  $("code-label").textContent = t.code;
+  $("submit-code").textContent = t.verify;
+  $("change-email").textContent = t.changeEmail;
+  renderSendButton();
   $("login-message").textContent = client ? t[message] || "" : t.unconfigured;
   if (!session) return;
   renderDashboard(t,history || {});
@@ -369,13 +398,14 @@ function storedSession() {
     return saved?.accessToken && saved.refreshToken && Number.isFinite(saved.expiresAt) ? saved : null;
   } catch { return null; }
 }
-async function openSession(getSession) {
+async function openSession(getSession, sessionError = "loginError") {
   busy = true;
   message = "checking";
   forgetSession(true);
   render();
   try {
     let next = await getSession();
+    sessionError = "loginError";
     if (next.expiresAt <= Date.now()) next = await client.refresh(next.refreshToken);
     history = await client.snapshot(next.accessToken);
     totals = await client.daily(next.accessToken).catch(() => null);
@@ -385,7 +415,7 @@ async function openSession(getSession) {
     refreshTimer = setTimeout(() => openSession(() => client.refresh(next.refreshToken)),Math.max(0,next.expiresAt-Date.now()));
   } catch {
     forgetSession();
-    message = "loginError";
+    message = sessionError;
   } finally {
     busy = false;
     render();
@@ -404,33 +434,55 @@ $("theme").addEventListener("click",() => {
 });
 $("request-link").addEventListener("submit",async event => {
   event.preventDefault();
-  if (!client || busy) return;
+  if (!client || busy || Date.now() < resendAt) return;
   const email = $("email").value.trim();
   busy = true;
   message = "checking";
   render();
   try {
     const {verifier,challenge} = await createPkce();
+    await client.sendLink(email,redirect,challenge);
     localStorage.setItem(verifierKey,verifier);
     localStorage.setItem(routeKey,selectedTab());
     localStorage.setItem(langKey,lang);
-    try {
-      await client.sendLink(email,redirect,challenge);
-    } catch (error) {
-      if (localStorage.getItem(verifierKey) === verifier) {
-        localStorage.removeItem(verifierKey);
-        localStorage.removeItem(routeKey);
-      }
-      throw error;
-    }
-    $("email").value = "";
+    pendingOtp = {email,verifier};
+    $("email-code").value = "";
+    startResendCooldown();
     message = "linkSent";
-  } catch {
-    message = "sendError";
+  } catch (error) {
+    if (error.status === 429) startResendCooldown();
+    message = error.status === 429 ? "sendLimited" : "sendError";
   } finally {
     busy = false;
     render();
+    if (message === "linkSent") $("email-code").focus();
   }
+});
+$("change-email").addEventListener("click",() => {
+  pendingOtp = null;
+  $("email-code").value = "";
+  message = "";
+  render();
+  $("email").focus();
+});
+$("verify-code").addEventListener("submit",async event => {
+  event.preventDefault();
+  if (!pendingOtp || busy) return;
+  const token = $("email-code").value;
+  if (!/^[0-9]{6}$/.test(token)) return;
+  const {email,verifier} = pendingOtp;
+  await openSession(async () => {
+    const next = await client.verifyOtp(email,token);
+    if (localStorage.getItem(verifierKey) === verifier) {
+      localStorage.removeItem(verifierKey);
+      localStorage.removeItem(routeKey);
+    }
+    pendingOtp = null;
+    $("email-code").value = "";
+    $("email").value = "";
+    return next;
+  },"codeError");
+  if (message === "codeError") $("email-code").select();
 });
 $("sign-out").addEventListener("click",() => {
   client.signOut(session.accessToken).catch(() => {});

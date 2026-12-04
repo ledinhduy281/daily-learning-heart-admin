@@ -25,6 +25,13 @@
         <label for="email" id="email-label"></label>
         <input id="email" type="email" autocomplete="email" required>
         <button id="send-link" type="submit"></button>
+        <button id="change-email" type="button" hidden></button>
+      </form>
+      <form id="verify-code" class="usage-form" method="post" hidden>
+        <label for="email-code" id="code-label"></label>
+        <input id="email-code" type="text" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" required>
+        <button id="submit-code" type="submit"></button>
       </form>
       <p id="login-message" role="status"></p>
     </section>

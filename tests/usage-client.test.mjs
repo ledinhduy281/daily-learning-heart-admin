@@ -98,6 +98,31 @@ test("magic-link login uses the allowlisted redirect, exchanges PKCE, and refres
   assert.ok(requests.every(x => x.headers.apikey === key && x.cache === "no-store"));
 });
 
+test("email OTP verifies a six-character string and returns the same session shape as PKCE", async () => {
+  const requests = [];
+  const replies = [
+    Response.json({access_token:"otp-access",refresh_token:"otp-refresh",expires_in:3600}),
+    Response.json({error_code:"otp_expired"},{status:403}),
+    Response.json({}),
+    Response.json({error_code:"over_email_send_rate_limit"},{status:429})
+  ];
+  const client = usageClient(url,key,async (path,request) => {
+    requests.push([path,request.method,request.headers,JSON.parse(request.body)]);
+    return replies.shift();
+  });
+  const email = "owner@example.com";
+  const session = await client.verifyOtp(email,"012345");
+  assert.deepEqual([session.accessToken,session.refreshToken],["otp-access","otp-refresh"]);
+  assert.ok(session.expiresAt > Date.now());
+  await assert.rejects(client.verifyOtp(email,"111111"),{status:403});
+  await assert.rejects(client.verifyOtp(email,"222222"),/valid session/);
+  await assert.rejects(client.sendLink(email,"https://admin.example/usage.html","challenge"),{status:429});
+  assert.deepEqual(requests[0],[
+    new URL("/auth/v1/verify",url).href,"POST",{apikey:key,"Content-Type":"application/json"},
+    {email,token:"012345",type:"email"}
+  ]);
+});
+
 test("non-owner access, malformed sessions and malformed totals are rejected", async () => {
   const denied = usageClient(url,key,async () => ({ok:false,status:403}));
   await assert.rejects(denied.daily("test"),/403/);
