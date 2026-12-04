@@ -1,7 +1,7 @@
 import {dates, summary, windowDays, workflows} from "./monitor.mjs";
 import {numericChart, publicSeries, sources, statusChart, usageSeries} from "./charts.mjs";
 import {supabaseUrl, supabasePublishableKey} from "./config.mjs";
-import {createPkce, readCallback, usageClient} from "./usage-client.mjs";
+import {createPkce, readCallback, resultCsv, usageClient} from "./usage-client.mjs";
 
 const vi = {
   heading:"Quản trị", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.",
@@ -66,6 +66,16 @@ const en = {
   chartTable:"View data table", chartTableHint:"Open the data table below for values by date."
 };
 const $ = id => document.getElementById(id);
+const rawCopy = {
+  vi:{title:"Dữ liệu thô",table:"Bảng",prev:"Trang trước",next:"Trang sau",csv:"Tải CSV trang này",json:"Tải JSON trang này",
+    sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên hai bảng này, tối đa 1.000 dòng. Hỗ trợ một điều kiện WHERE, ORDER BY và LIMIT.",
+    empty:"Không có dòng nào.",loading:"Đang tải…",failed:"Không tải được dữ liệu.",invalid:"Truy vấn không hợp lệ hoặc dùng cú pháp chưa hỗ trợ.",
+    timeout:"Truy vấn quá thời gian.",page:n => `Trang ${n}`,count:n => `${n} dòng`},
+  en:{title:"Raw data",table:"Table",prev:"Previous page",next:"Next page",csv:"Download this page as CSV",json:"Download this page as JSON",
+    sql:"SQL console",label:"SQL statement",run:"Run",help:"SELECT only on these two tables, up to 1,000 rows. Supports one WHERE condition, ORDER BY, and LIMIT.",
+    empty:"No rows.",loading:"Loading…",failed:"Could not load data.",invalid:"Invalid query or unsupported SQL syntax.",
+    timeout:"The query timed out.",page:n => `Page ${n}`,count:n => `${n} rows`}
+};
 const client = usageClient(supabaseUrl,supabasePublishableKey);
 const sessionKey = `dlh-usage-session:${supabaseUrl}`;
 const verifierKey = `dlh-usage-verifier:${supabaseUrl}`;
@@ -79,11 +89,118 @@ let lang = (new URLSearchParams(location.search).get("lang") ?? localStorage.get
 let dark = (localStorage.getItem(themeKey) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
 let history = null, totals = null, session = null, refreshTimer, busy = false, message = "";
 const placeholder = "—";
-const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage"};
+const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage",raw:"raw"};
 const tabLinks = [...$("tabs").querySelectorAll("a")];
 const labels = ["lesson","evidence"];
 const defaultTab = location.pathname.endsWith("/usage.html") ? "usage" : "overview";
 const selectedTab = () => Object.hasOwn(tabs,location.hash.slice(1)) ? location.hash.slice(1) : defaultTab;
+const rawColumns = {admin_history:["id","snapshot"],usage_pings:["browser_id","day","first_seen"]};
+const rawTables = $("raw-table");
+const sqlInput = $("sql-input");
+const sqlExample = "select browser_id, day, first_seen from usage_pings order by day desc limit 50;";
+let rawPage = null, rawOffset = 0, rawError = "", rawPending = false, pageVersion = 0;
+let sqlResult = null, sqlError = "", sqlPending = false, sqlVersion = 0;
+sqlInput.value = sqlExample;
+
+function drawResult(id, columns, data) {
+  const area = $(id);
+  area.hidden = !data?.length;
+  area.replaceChildren();
+  if (area.hidden) return;
+  const table = document.createElement("table");
+  const header = table.createTHead().insertRow();
+  for (const name of columns) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = name;
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  for (const record of data) {
+    const row = body.insertRow();
+    for (const column of columns) {
+      const value = record[column];
+      row.insertCell().textContent = value == null ? "—" : typeof value === "object" ? JSON.stringify(value,null,2) : String(value);
+    }
+  }
+  area.append(table);
+}
+function renderRaw() {
+  const t = rawCopy[lang];
+  for (const [id,key] of Object.entries({"raw-title":"title","raw-table-label":"table","raw-prev":"prev","raw-next":"next",
+    "raw-csv":"csv","raw-json":"json","sql-title":"sql","sql-label":"label","sql-run":"run","sql-help":"help"})) $(id).textContent = t[key];
+  $("raw-prev").disabled = rawPending || rawOffset === 0;
+  $("raw-next").disabled = rawPending || !rawPage?.more;
+  $("raw-csv").disabled = $("raw-json").disabled = rawPending || !rawPage?.rows.length;
+  $("sql-run").disabled = sqlPending;
+  $("raw-message").textContent = rawPending ? t.loading : rawError ? t[rawError] : rawPage ?
+    `${t.page(rawOffset/50+1)} · ${rawPage.rows.length ? t.count(rawPage.rows.length) : t.empty}` : "";
+  $("sql-message").textContent = sqlPending ? t.loading : sqlError ? t[sqlError] : sqlResult ?
+    sqlResult.rows.length ? t.count(sqlResult.rows.length) : t.empty : "";
+  drawResult("raw-result",rawColumns[rawTables.value],rawPage?.rows);
+  drawResult("sql-result",sqlResult?.columns,sqlResult?.rows);
+}
+function dataError(error) {
+  if (error.code === "22023") return "invalid";
+  if (error.code === "57014" || error.name === "TimeoutError") return "timeout";
+  return "failed";
+}
+async function loadRaw(offset = 0) {
+  if (!session) return;
+  const version = ++pageVersion;
+  rawPending = true;
+  rawError = "";
+  rawPage = null;
+  rawOffset = offset;
+  renderRaw();
+  try {
+    const page = await client.rawPage(session.accessToken,rawTables.value,offset);
+    if (version === pageVersion) rawPage = page;
+  } catch (error) {
+    if (version === pageVersion) rawError = dataError(error);
+  } finally {
+    if (version === pageVersion) {
+      rawPending = false;
+      renderRaw();
+    }
+  }
+}
+function downloadRaw(format) {
+  if (!session || !rawPage?.rows.length) return;
+  const csv = format === "csv";
+  const content = csv ? resultCsv(rawColumns[rawTables.value],rawPage.rows) : JSON.stringify(rawPage.rows,null,2);
+  const url = URL.createObjectURL(new Blob([content],{type:csv ? "text/csv;charset=utf-8" : "application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${rawTables.value}-${rawOffset/50+1}.${format}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+rawTables.addEventListener("change",() => loadRaw());
+$("raw-prev").addEventListener("click",() => loadRaw(rawOffset - 50));
+$("raw-next").addEventListener("click",() => loadRaw(rawOffset + 50));
+$("raw-csv").addEventListener("click",() => downloadRaw("csv"));
+$("raw-json").addEventListener("click",() => downloadRaw("json"));
+$("sql-form").addEventListener("submit",async event => {
+  event.preventDefault();
+  if (!session || sqlPending) return;
+  const version = ++sqlVersion;
+  sqlPending = true;
+  sqlResult = null;
+  sqlError = "";
+  renderRaw();
+  try {
+    const result = await client.query(session.accessToken,sqlInput.value);
+    if (version === sqlVersion) sqlResult = result;
+  } catch (error) {
+    if (version === sqlVersion) sqlError = dataError(error);
+  } finally {
+    if (version === sqlVersion) {
+      sqlPending = false;
+      renderRaw();
+    }
+  }
+});
 function route() {
   const activeTab = selectedTab();
   for (const link of tabLinks) {
@@ -92,6 +209,7 @@ function route() {
     if (id === activeTab) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
+  if (activeTab === "raw" && session && !rawPage && !rawPending) void loadRaw(rawOffset);
 }
 function rows(el, entries) {
   el.replaceChildren(...entries.map(([key,value]) => {
@@ -167,7 +285,8 @@ function renderDashboard(t, history) {
     $(id).textContent = t[key];
   }
   $("tabs").setAttribute("aria-label",t.heading);
-  tabLinks.forEach(link => { link.textContent = t[tabs[link.hash.slice(1)]]; });
+  tabLinks.forEach(link => { link.textContent = link.hash === "#raw" ? rawCopy[lang].title : t[tabs[link.hash.slice(1)]]; });
+  renderRaw();
   $("status-message").hidden = Boolean(history.days);
   $("status-message").textContent = t.noSnapshot;
   const now = new Date();
@@ -230,10 +349,18 @@ function renderDashboard(t, history) {
       numericChart(t.cohort,s.days,[s.fresh,s.returning],[t.fresh,t.returning],t));
   }
 }
-function forgetSession() {
+function forgetSession(preserveDraft = false) {
   clearTimeout(refreshTimer);
   sessionStorage.removeItem(sessionKey);
   session = history = totals = null;
+  pageVersion++;
+  sqlVersion++;
+  rawPage = sqlResult = null;
+  rawPending = sqlPending = false;
+  rawError = sqlError = "";
+  rawOffset = 0;
+  if (!preserveDraft) sqlInput.value = sqlExample;
+  renderRaw();
   for (const el of document.querySelectorAll("#dashboard dl, #dashboard .panels, #history")) el.replaceChildren();
 }
 function storedSession() {
@@ -245,7 +372,7 @@ function storedSession() {
 async function openSession(getSession) {
   busy = true;
   message = "checking";
-  forgetSession();
+  forgetSession(true);
   render();
   try {
     let next = await getSession();
@@ -262,6 +389,7 @@ async function openSession(getSession) {
   } finally {
     busy = false;
     render();
+    route();
   }
 }
 $("language").addEventListener("click",() => {
