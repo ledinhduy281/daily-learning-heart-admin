@@ -96,6 +96,9 @@ begin
   if jsonb_array_length(public.admin_raw_page('usage_pings',0)) <> 51 then
     raise exception 'Raw page regression';
   end if;
+  if public.admin_query('select 7 as q, 8 as other')->'rows' is distinct from '[{"q":7,"other":8}]'::jsonb then
+    raise exception 'Result column shadows the wrapper alias';
+  end if;
 
   foreach stmt in array array[
     'insert into usage_pings values (null,null,null)', 'update usage_pings set day = current_date', 'delete from usage_pings',

@@ -218,7 +218,7 @@ begin
   end if;
   statement := public.admin_select_text(sql);
   execute 'with bounded as materialized (
-    select row_to_json(q) as value, row_number() over () as n from (' || statement || ') q limit 1001
+    select row_to_json(q.*) as value, row_number() over () as n from (' || statement || ') q limit 1001
   ), headers as (
     select coalesce(jsonb_agg(header.key order by header.n), ''[]''::jsonb) as columns
     from bounded b cross join lateral json_object_keys(b.value) with ordinality header(key,n) where b.n = 1
