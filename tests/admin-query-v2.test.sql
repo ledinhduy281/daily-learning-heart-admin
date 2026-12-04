@@ -99,6 +99,12 @@ begin
   if public.admin_query('select 7 as q, 8 as other')->'rows' is distinct from '[{"q":7,"other":8}]'::jsonb then
     raise exception 'Result column shadows the wrapper alias';
   end if;
+  if public.admin_query('with r(a,b) as (select 1,2), t(c,d) as not materialized (select a,b from r) select c,d from t')->'rows'
+       is distinct from '[{"c":1,"d":2}]'::jsonb or
+     public.admin_query('select s.a, t.b from (select 1) as s(a) cross join (select 2) t(b)')->'rows'
+       is distinct from '[{"a":1,"b":2}]'::jsonb then
+    raise exception 'CTE or derived-table column alias list failed';
+  end if;
 
   foreach stmt in array array[
     'insert into usage_pings values (null,null,null)', 'update usage_pings set day = current_date', 'delete from usage_pings',
@@ -116,7 +122,10 @@ begin
     'select CAST(1 AS public.fixture_kind)', 'select 1::public.fixture_kind', 'select public.fixture_kind ''ok''',
     'select regclass ''x''', 'select ''x''::regclass', 'select cast(''x'' as regclass)', 'select oid ''1''',
     'select 1) union select (2', 'select /* unterminated', 'select day,day from usage_pings',
-    'select 1_000', 'select 1.2_3', 'select 1e1_0'
+    'select 1_000', 'select 1.2_3', 'select 1e1_0',
+    'with t(a) as (select encode(null,''hex'')) select a from t',
+    'select s.a from (select encode(null,''hex'')) as s(a)',
+    'select distinct on (day) quote_ident(browser_id) from usage_pings'
   ] loop
     begin
       perform public.admin_query(stmt);

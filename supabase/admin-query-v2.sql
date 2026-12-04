@@ -46,6 +46,11 @@ declare
   type_start integer;
   type_end integer;
   type_name text;
+  alias_end integer;
+  alias_prev integer;
+  derived_open integer;
+  open_at integer[] := array[]::integer[];
+  closing_to_open integer[] := array[]::integer[];
   type_ends integer[] := array[]::integer[];
   cast_depth integer[] := array[]::integer[];
   type_names constant text[] := array['smallint','int','integer','bigint','numeric','decimal','real','double precision',
@@ -137,7 +142,24 @@ begin
       if tokens[i+1] = '(' and (
         tokens[i-1] = '.' or not (word = any(call_names) or word = any(syntax_parens))
       ) then
-        raise exception 'Unsupported SQL function or syntax' using errcode = '22023';
+        alias_end := i+2;
+        while kinds[alias_end] = 'word' and tokens[alias_end+1] = ',' loop
+          alias_end := alias_end+2;
+        end loop;
+        alias_prev := case when tokens[i-1] = 'as' then i-2 else i-1 end;
+        derived_open := closing_to_open[alias_prev];
+        if coalesce(kinds[alias_end],'') <> 'word' or coalesce(tokens[alias_end+1],'') <> ')' or
+           not coalesce(
+             (tokens[derived_open-1] in ('from','join','lateral') and
+              tokens[derived_open+1] in ('select','with','values')) or
+             (tokens[i-1] in ('with','recursive',',') and tokens[alias_end+2] = 'as' and (
+               tokens[alias_end+3] = '(' or
+               (tokens[alias_end+3] = 'materialized' and tokens[alias_end+4] = '(') or
+               (tokens[alias_end+3] = 'not' and tokens[alias_end+4] = 'materialized' and tokens[alias_end+5] = '(')
+             )),false
+           ) then
+          raise exception 'Unsupported SQL function or syntax' using errcode = '22023';
+        end if;
       end if;
       if tokens[i+1] = '.' and (
         tokens[i+3] = '.' or
@@ -149,11 +171,13 @@ begin
     end if;
     if word = '(' then
       depth := depth+1;
+      open_at[depth] := i;
       if tokens[i-1] = 'cast' then cast_depth := array_append(cast_depth,depth); end if;
     elsif word = ')' then
       if depth < 1 then
         raise exception 'Unbalanced SQL parentheses' using errcode = '22023';
       end if;
+      closing_to_open[i] := open_at[depth];
       if depth = any(cast_depth) then cast_depth := array_remove(cast_depth,depth); end if;
       depth := depth-1;
     elsif word in (';', ':') then
