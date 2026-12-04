@@ -10,6 +10,8 @@ create function public.fixture_cast(integer) returns public.fixture_kind
 create cast (integer as public.fixture_kind) with function public.fixture_cast(integer);
 revoke execute on function public.fixture_cast(integer) from public;
 grant execute on function public.fixture_cast(integer) to authenticated;
+create function public.supabase_default_fixture() returns integer
+  language sql immutable as $$ select 7 $$;
 
 \ir ../supabase/admin-query-v2.sql
 \ir ../supabase/admin-query-v2.sql
@@ -34,6 +36,15 @@ begin
     raise exception 'Reader can create tables';
   exception when insufficient_privilege then null;
   end;
+end $$;
+reset role;
+
+set role admin_reader;
+do $$
+begin
+  if has_function_privilege(current_user,'public.supabase_default_fixture()','EXECUTE') then
+    raise exception 'PUBLIC function grant was not removed from admin_reader';
+  end if;
 end $$;
 reset role;
 
@@ -113,7 +124,10 @@ begin
     'select * into other from usage_pings', 'set role postgres', 'select * from auth.users', 'select * from usage_owners',
     'select * from config_fixture.settings', 'select * from pg_settings', 'select * from "pg_settings"',
     'select pg_read_file(''fixture'')', 'select pg_ls_dir(''fixture'')', 'select lo_get(1)', 'select lo_create(0)',
-    'select dblink(''fixture'', ''select 1'')', 'select pg_sleep(20)', 'select encode(null, ''hex'')',
+    'select dblink(''fixture'', ''select 1'')', 'select query_to_xml(''select 1'', true, false, '''')',
+    'select pg_sleep(20)', 'select encode(null, ''hex'')', 'select * from usage_pings, quote_ident(browser_id)',
+    'select * from usage_pings, lateral quote_ident(browser_id)',
+    'with t(a) as (select 1) select * from t, quote_ident(a)',
     'select current_setting(''app.fixture'')', 'select set_config(''app.fixture'', ''x'', true)',
     'with x as (select current_setting(''app.fixture'')) select * from x',
     'select row_number() over (order by encode(null, ''hex'')) from usage_pings',

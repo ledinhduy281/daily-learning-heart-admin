@@ -21,6 +21,19 @@ grant admin_reader to current_user with inherit true, set true;
 grant usage, create on schema public to admin_reader;
 grant select on public.admin_history, public.usage_pings to admin_reader;
 revoke execute on all functions in schema public from admin_reader;
+do $$
+declare
+  function_oid oid;
+begin
+  for function_oid in
+    select p.oid
+    from pg_catalog.pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+  loop
+    execute pg_catalog.format('revoke execute on function %s from public', function_oid::regprocedure);
+  end loop;
+end
+$$;
 grant execute on function public.is_admin_owner(), public.admin_query(text) to admin_reader;
 
 drop policy if exists admin_reader_select on public.admin_history;
@@ -49,6 +62,9 @@ declare
   alias_end integer;
   alias_prev integer;
   derived_open integer;
+  is_alias_list boolean;
+  cte_alias_at integer[] := array[]::integer[];
+  cte_body_open integer[] := array[]::integer[];
   open_at integer[] := array[]::integer[];
   closing_to_open integer[] := array[]::integer[];
   type_ends integer[] := array[]::integer[];
@@ -139,27 +155,53 @@ begin
       ]) then
         raise exception 'Unsupported SQL keyword or identifier' using errcode = '22023';
       end if;
-      if tokens[i+1] = '(' and (
-        tokens[i-1] = '.' or not (word = any(call_names) or word = any(syntax_parens))
-      ) then
-        alias_end := i+2;
-        while kinds[alias_end] = 'word' and tokens[alias_end+1] = ',' loop
-          alias_end := alias_end+2;
-        end loop;
+      is_alias_list := false;
+      if word = 'with' and (i = 1 or tokens[i-1] = '(') then
+        cte_alias_at[depth+1] := i + case when tokens[i+1] = 'recursive' then 2 else 1 end;
+      elsif cte_alias_at[depth+1] = i then
+        j := i+1;
+        if tokens[j] = '(' then
+          alias_end := j+1;
+          while kinds[alias_end] = 'word' and tokens[alias_end+1] = ',' loop
+            alias_end := alias_end+2;
+          end loop;
+          if coalesce(kinds[alias_end],'') <> 'word' or coalesce(tokens[alias_end+1],'') <> ')' then
+            raise exception 'Unsupported CTE column list' using errcode = '22023';
+          end if;
+          j := alias_end+2;
+          is_alias_list := true;
+        end if;
+        if coalesce(tokens[j],'') <> 'as' then
+          raise exception 'Expected a CTE definition' using errcode = '22023';
+        end if;
+        j := j+1;
+        if tokens[j] = 'materialized' then j := j+1;
+        elsif tokens[j] = 'not' and tokens[j+1] = 'materialized' then j := j+2;
+        end if;
+        if coalesce(tokens[j],'') <> '(' then
+          raise exception 'Expected a parenthesized CTE definition' using errcode = '22023';
+        end if;
+        cte_alias_at[depth+1] := null;
+        cte_body_open[depth+1] := j;
+      end if;
+      if not is_alias_list and tokens[i+1] = '(' and tokens[i-1] in (')','as') then
         alias_prev := case when tokens[i-1] = 'as' then i-2 else i-1 end;
         derived_open := closing_to_open[alias_prev];
-        if coalesce(kinds[alias_end],'') <> 'word' or coalesce(tokens[alias_end+1],'') <> ')' or
-           not coalesce(
-             (tokens[derived_open-1] in ('from','join','lateral') and
-              tokens[derived_open+1] in ('select','with','values')) or
-             (tokens[i-1] in ('with','recursive',',') and tokens[alias_end+2] = 'as' and (
-               tokens[alias_end+3] = '(' or
-               (tokens[alias_end+3] = 'materialized' and tokens[alias_end+4] = '(') or
-               (tokens[alias_end+3] = 'not' and tokens[alias_end+4] = 'materialized' and tokens[alias_end+5] = '(')
-             )),false
-           ) then
-          raise exception 'Unsupported SQL function or syntax' using errcode = '22023';
+        if derived_open is not null and tokens[derived_open-1] in ('from','join','lateral') and
+           tokens[derived_open+1] in ('select','with','values') then
+          alias_end := i+2;
+          while kinds[alias_end] = 'word' and tokens[alias_end+1] = ',' loop
+            alias_end := alias_end+2;
+          end loop;
+          if coalesce(kinds[alias_end],'') = 'word' and tokens[alias_end+1] = ')' then
+            is_alias_list := true;
+          end if;
         end if;
+      end if;
+      if tokens[i+1] = '(' and not is_alias_list and (
+        tokens[i-1] = '.' or not (word = any(call_names) or word = any(syntax_parens))
+      ) then
+        raise exception 'Unsupported SQL function or syntax' using errcode = '22023';
       end if;
       if tokens[i+1] = '.' and (
         tokens[i+3] = '.' or
@@ -178,6 +220,16 @@ begin
         raise exception 'Unbalanced SQL parentheses' using errcode = '22023';
       end if;
       closing_to_open[i] := open_at[depth];
+      if cte_body_open[depth] = open_at[depth] then
+        cte_body_open[depth] := null;
+        cte_alias_at[depth] := case when tokens[i+1] = ',' then i+2 end;
+      end if;
+      if cardinality(cte_alias_at) > depth then
+        cte_alias_at[depth+1] := null;
+      end if;
+      if cardinality(cte_body_open) > depth then
+        cte_body_open[depth+1] := null;
+      end if;
       if depth = any(cast_depth) then cast_depth := array_remove(cast_depth,depth); end if;
       depth := depth-1;
     elsif word in (';', ':') then
@@ -264,21 +316,27 @@ alter function public.admin_query(text) owner to admin_reader;
 revoke create on schema public from admin_reader;
 
 do $$
+declare
+  unexpected text;
 begin
+  select pg_catalog.string_agg(format('%I.%I',n.nspname,c.relname), ', ' order by n.nspname,c.relname)
+  into unexpected
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public'
+    and c.relkind in ('r','p','v','m','f')
+    and c.oid not in ('public.admin_history'::regclass,'public.usage_pings'::regclass)
+    and pg_catalog.has_any_column_privilege('admin_reader',c.oid,'SELECT');
+  if unexpected is not null then
+    raise exception 'admin_reader can read unexpected public data objects: %', unexpected;
+  end if;
   if pg_catalog.has_schema_privilege('admin_reader','public','CREATE') or exists (
     select 1 from pg_catalog.pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and p.oid not in ('public.admin_query(text)'::regprocedure,'public.admin_select_text(text)'::regprocedure,'public.is_admin_owner()'::regprocedure)
       and pg_catalog.has_function_privilege('admin_reader',p.oid,'EXECUTE')
-  ) or exists (
-    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-    where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p','v','m','f','S')
-      and c.oid not in ('public.admin_history'::regclass,'public.usage_pings'::regclass)
-      and pg_catalog.has_schema_privilege('admin_reader',n.oid,'USAGE')
-      and (case when c.relkind = 'S' then pg_catalog.has_sequence_privilege('admin_reader',c.oid,'SELECT,USAGE')
-                else pg_catalog.has_any_column_privilege('admin_reader',c.oid,'SELECT') end)
   ) then
-    raise exception 'admin_reader has unexpected public privileges; review PUBLIC grants before applying this migration';
+    raise exception 'admin_reader has unexpected schema or function privileges';
   end if;
 end
 $$;
