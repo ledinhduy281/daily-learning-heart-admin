@@ -1,11 +1,37 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createPkce, readCallback, usageClient} from "../usage-client.mjs";
+import {createPkce, readCallback, resultCsv, usageClient} from "../usage-client.mjs";
 
 const url = "https://example.supabase.co/";
 const key = "sb_publishable_test";
 const jwtWithRole = role => ["stub",Buffer.from(JSON.stringify({role})).toString("base64url"),"stub"].join(".");
+
+test("raw data RPC paginates, SQL preserves server column order, and errors expose only a code", async () => {
+  const calls = [];
+  const rows = Array.from({length:51},(_,id) => ({id}));
+  const replies = [Response.json(rows),Response.json({columns:["day","browser_id"],rows:[]}),
+    Response.json({code:"22023",message:"private details"},{status:400})];
+  const client = usageClient(url,key,async (path,request) => {
+    calls.push([new URL(path).pathname,JSON.parse(request.body),request.headers.Authorization,request.cache]);
+    return replies.shift();
+  });
+  await assert.rejects(client.rawPage("","admin_history",0),/Login required/);
+  await assert.rejects(client.query("","select * from admin_history"),/Login required/);
+  assert.deepEqual(await client.rawPage("token","usage_pings",50),{rows:rows.slice(0,50),more:true});
+  assert.deepEqual(await client.query("token","select day,browser_id from usage_pings"),{columns:["day","browser_id"],rows:[]});
+  await assert.rejects(client.query("token","bad query"),{message:"Supabase HTTP 400",code:"22023"});
+  assert.deepEqual(calls,[
+    ["/rest/v1/rpc/admin_raw_page",{table_name:"usage_pings",page_offset:50},"Bearer token","no-store"],
+    ["/rest/v1/rpc/admin_query",{sql:"select day,browser_id from usage_pings"},"Bearer token","no-store"],
+    ["/rest/v1/rpc/admin_query",{sql:"bad query"},"Bearer token","no-store"]
+  ]);
+});
+
+test("raw CSV retains field order and escapes JSON, delimiters and spreadsheet formulas", () => {
+  assert.equal(resultCsv(["snapshot","id"],[{id:1,snapshot:{value:"a,b"}},{id:"  =1+1",snapshot:null}]),
+    "\"snapshot\",\"id\"\r\n\"{\"\"value\"\":\"\"a,b\"\"}\",\"1\"\r\n\"\",\"'  =1+1\"\r\n");
+});
 
 test("usage configuration rejects empty, off-domain, and secret keys", () => {
   assert.equal(usageClient("",""),null);

@@ -6,9 +6,9 @@ Owner-only dashboard for [Daily Learning Heart](https://ledinhduy281.github.io/d
 
 ## Architecture and data sources
 
-- **GitHub Pages** serves a static sign-in and dashboard shell. The Overview, App Data, Input Sources, Workflows, SLO, and Usage tabs require owner authorization. `usage.html` is also the magic-link callback and an entry point to Usage.
+- **GitHub Pages** serves a static sign-in and dashboard shell. All tabs, including Usage and Raw data, require owner authorization. `usage.html` is also the magic-link callback and an entry point to Usage.
 - **GitHub Actions** reads the learning app's public lesson and quiz bundles, its evidence pipeline snapshot (PubMed, ClinicalTrials.gov, openFDA), and public Actions run metadata. The collector compares the repository's `main` data with published Pages data. Quiz validity is checked against reviewed validator code pinned by SHA-256; if the hashes no longer match, the stored count is shown without a valid count.
-- **Supabase** stores the rolling status snapshot and usage data. The monitor's server credential writes the status snapshot. Row-level security (RLS) and an owner check using a confirmed Auth email on the allowlist protect status reads. Usage is exposed to the owner only as daily aggregates; the client cannot read raw pings.
+- **Supabase** stores the rolling status snapshot and usage data. The monitor's server credential writes the status snapshot. Row-level security (RLS) and an owner check using a confirmed Auth email on the allowlist protect status reads. Raw pings and aggregates are available only to the owner through separate RPCs; direct client reads of the pings table are still denied.
 
 The published build contains no status snapshot, usage totals, or server credential. Previously published history may still be visible in Git history or old deployments. The upstream app data and GitHub run metadata are already public. New SLO misses are shown in the private dashboard, not published as issues or signaled by failing the public workflow. GitHub can still notify subscribers of actual workflow failures.
 
@@ -27,9 +27,22 @@ If the learning app is connected separately, the public `record_ping(browser_id,
 
 DAU, WAU and MAU count distinct browsers over 1, 7 and 30 days, not people. A browser is new on its first recorded day and returning when it pings on a later day; clearing local browser data may generate a new ID. There is no automatic raw-ping retention job. The public ingestion RPC validates inputs and deduplicates retries; it is not a bot or abuse filter.
 
+## Raw data and SQL
+
+After signing in, open **Raw data** to browse `admin_history` and `usage_pings` (50 rows per page, newest first) and download the current page as CSV or JSON. The SQL console accepts one read-only `SELECT` against those same tables. It supports column selection, one literal comparison (`id`, `day`, or `browser_id` where applicable), one `ORDER BY` column (not the JSON snapshot), and `LIMIT`. Results are capped at 1,000 rows. It does not accept functions, joins, arbitrary subqueries, or writes, and cannot access auth, the owner allowlist, or secrets. Use the Supabase SQL Editor for broader administrative SQL.
+
+```sql
+SELECT browser_id, day, first_seen FROM usage_pings
+WHERE day >= '2026-11-30' ORDER BY day DESC LIMIT 100;
+```
+
+Downloads contain private data; keep them out of public issues and PRs.
+
+PostgREST runs the `STABLE` read RPCs in read-only transactions, including when called with POST. PostgreSQL does not allow a function to set its own transaction to read-only. The SQL RPC declares a 5-second statement timeout; PostgREST applies it at request level when its default timeout-hoisting behavior is enabled. A direct PostgreSQL call uses the caller's statement deadline. The browser stops waiting after 12 seconds.
+
 ## Supabase setup and deployment
 
-1. Sign in to [Supabase](https://supabase.com/dashboard/sign-in) with GitHub and create a project (Free, Singapore, for this deployment). In **SQL Editor → New query**, run [`supabase/schema.sql`](supabase/schema.sql), then run `supabase/admin-history.sql` from the private-admin change. If usage is already configured, apply only the new migration. The schema has an owner email allowlist; the owner must also have a confirmed Auth account.
+1. Sign in to [Supabase](https://supabase.com/dashboard/sign-in) with GitHub and create a project (Free, Singapore, for this deployment). In **SQL Editor → New query**, run [`supabase/schema.sql`](supabase/schema.sql), [`supabase/admin-history.sql`](supabase/admin-history.sql), then [`supabase/admin-query.sql`](supabase/admin-query.sql). If both earlier migrations are already applied, run only `supabase/admin-query.sql`; no new secret is needed. The owner must have a confirmed Auth account with an allowlisted email.
 2. In **Authentication → URL Configuration**, set **Site URL** and add the exact **Redirect URL**: `https://ledinhduy281.github.io/daily-learning-heart-admin/usage.html`. Enable the email provider, disable public sign-ups, and create the allowlisted user with **Auto Confirm User** in **Authentication → Users**. Keep the default Magic Link template. The default mailer only sends to Supabase organization members. Open the link in the same browser profile where it was requested.
 3. In [`config.mjs`](config.mjs), set the **Project URL** and **Publishable key** (or legacy `anon` key) from Supabase. These browser values are public by design. Never put a secret API key, `service_role` key, database password, or personal access token in this file or in a PR.
 4. In the Supabase project, go to **Settings → API Keys → Legacy anon, service_role API keys** and copy the **service_role** key. In the GitHub repo, go to **Settings → Secrets and variables → Actions → New repository secret**, name it `SUPABASE_SERVICE_ROLE_KEY`, and paste the key as its value. The collector also accepts a Supabase `sb_secret_…` key under the same secret name. Do not share either key in chat or issue comments. Apply the SQL and add the secret **before** merging the private-admin change.
@@ -48,14 +61,15 @@ cp index.html "$preview/usage.html"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
 ```
 
-To verify database permissions and idempotency, create an **empty disposable PostgreSQL 16 database** as a local superuser and run `psql -X -d <test_db> -f tests/admin-history.test.sql`. The fixture creates Supabase-style roles and Auth users. **Never run it against production.**
+To verify database permissions and idempotency, create an **empty disposable PostgreSQL 16 database** as a local superuser and run `psql -X -d <test_db> -f tests/admin-query.test.sql`. The fixture creates Supabase-style roles and Auth users. **Never run it against production.**
 
 ## Tiếng Việt
 
-[Trang quản trị](https://ledinhduy281.github.io/daily-learning-heart-admin/) tách riêng khỏi [ứng dụng học](https://ledinhduy281.github.io/daily-learning-heart/). GitHub Pages chỉ phục vụ giao diện; cả sáu tab yêu cầu đăng nhập bằng liên kết email và chỉ tài khoản có email đã xác nhận trong danh sách cho phép mới đọc được dữ liệu.
+[Trang quản trị](https://ledinhduy281.github.io/daily-learning-heart-admin/) tách riêng khỏi [ứng dụng học](https://ledinhduy281.github.io/daily-learning-heart/). GitHub Pages chỉ phục vụ giao diện; mọi tab yêu cầu đăng nhập bằng liên kết email và chỉ tài khoản có email đã xác nhận trong danh sách cho phép mới đọc được dữ liệu.
 
 - **Nguồn và kiến trúc:** GitHub Actions so sánh dữ liệu bài học, quiz và evidence trên nhánh `main` với dữ liệu đã xuất bản; theo dõi PubMed, ClinicalTrials.gov, openFDA và các lượt chạy Actions. Monitor lưu trạng thái 30 ngày vào Supabase, không ghi trở lại repo. Dữ liệu đã công khai trước đây có thể vẫn nằm trong lịch sử Git hoặc bản deploy cũ. Không tạo issue công khai khi trễ SLO.
 - **SLO:** Bài học trước **07:30**, evidence trước **10:00** giờ Việt Nam; mục tiêu **95% trong 30 ngày**. Snapshot đúng ngày nhưng thiếu nguồn vẫn tính đúng hạn và được đánh dấu thiếu một phần. Ngày chưa đủ phép đo không tính là 0 và chưa thể kết luận đạt mục tiêu. Giờ quan sát không phải giờ deploy, và đây không phải SLA.
-- **Riêng tư:** Khi app được kết nối riêng, mỗi trình duyệt có thể ghi một ping mỗi ngày, chỉ gồm ID ngẫu nhiên, ngày Việt Nam và giờ ghi phía máy chủ. Không thu email, hồ sơ, chat, dữ liệu bệnh nhân hay mã khôi phục trong ping. DAU/WAU/MAU đếm trình duyệt trong 1/7/30 ngày, không phải số người. Client không đọc được ping thô.
+- **Riêng tư:** Khi app được kết nối riêng, mỗi trình duyệt có thể ghi một ping mỗi ngày, chỉ gồm ID ngẫu nhiên, ngày Việt Nam và giờ ghi phía máy chủ. Không thu email, hồ sơ, chat, dữ liệu bệnh nhân hay mã khôi phục trong ping. DAU/WAU/MAU đếm trình duyệt trong 1/7/30 ngày, không phải số người. Chỉ chủ tài khoản có thể xem ping thô qua RPC.
+- **Dữ liệu thô:** Chọn bảng trạng thái hoặc ping, xem 50 dòng/trang và tải CSV/JSON. SQL chỉ hỗ trợ một lệnh `SELECT` giới hạn trên hai bảng này, tối đa 1.000 dòng. Chạy `supabase/admin-query.sql` trong SQL Editor trước khi triển khai; không cần thêm secret.
 - **Thiết lập:** Chạy `supabase/schema.sql` cho project mới rồi chạy `supabase/admin-history.sql`. Giữ Magic Link mặc định, tắt đăng ký công khai và cho phép chuyển hướng chính xác tới `usage.html` như trên. Chỉ đưa URL và Publishable key vào `config.mjs`. Lấy khóa **service_role** trong **Supabase → Settings → API Keys → Legacy anon, service_role API keys**, rồi lưu vào **GitHub → Settings → Secrets and variables → Actions → New repository secret** với tên `SUPABASE_SERVICE_ROLE_KEY`. Không gửi khóa này qua chat. Chạy workflow **Monitor and deploy admin status** sau khi merge và bật Pages nguồn GitHub Actions.
 - **Phát triển:** Dùng Node.js 22, chạy `node --test`; dùng lệnh preview ở phần tiếng Anh. Fixture PostgreSQL chỉ chạy trên database thử nghiệm trống. Xem [hướng dẫn báo lỗi bảo mật](SECURITY.md) và [giấy phép MIT](LICENSE).

@@ -31,7 +31,7 @@
     <div id="dashboard" hidden>
     <p id="status-message" role="status" hidden></p>
     <nav id="tabs">
-      <a href="#overview"></a><a href="#app"></a><a href="#sources"></a><a href="#workflows"></a><a href="#slo"></a><a href="#usage"></a>
+      <a href="#overview"></a><a href="#app"></a><a href="#sources"></a><a href="#workflows"></a><a href="#slo"></a><a href="#usage"></a><a href="#raw"></a>
     </nav>
     <section id="overview"><h2 id="overview-title"></h2><dl id="overview-data" class="tiles"></dl><div id="overview-charts" class="panels"></div></section>
     <section id="app" hidden><h2 id="app-title"></h2><dl id="app-data"></dl><div id="app-charts" class="panels"></div></section>
@@ -39,6 +39,26 @@
     <section id="workflows" hidden><h2 id="run-title"></h2><dl id="run-data"></dl><div id="workflows-charts" class="panels"></div></section>
     <section id="slo" hidden><h2 id="slo-title"></h2><p id="slo-note"></p><dl id="slo-data"></dl><div id="slo-charts" class="panels"></div><details><summary id="history-title"></summary><table><thead><tr><th id="date-title" scope="col"></th><th id="lesson-title" scope="col"></th><th id="evidence-title" scope="col"></th></tr></thead><tbody id="history"></tbody></table></details></section>
     <section id="usage" hidden><h2 id="usage-title"></h2><p id="usage-note"></p><div id="usage-charts" class="panels"></div></section>
+    <section id="raw" hidden>
+      <h2 id="raw-title"></h2>
+      <div class="actions">
+        <label for="raw-table" id="raw-table-label"></label>
+        <select id="raw-table"><option value="admin_history">admin_history</option><option value="usage_pings">usage_pings</option></select>
+        <button id="raw-prev" type="button"></button><button id="raw-next" type="button"></button>
+        <button id="raw-csv" type="button"></button><button id="raw-json" type="button"></button>
+      </div>
+      <p id="raw-message" role="status"></p>
+      <div class="result-table" id="raw-result" role="region" aria-labelledby="raw-title" tabindex="0" hidden></div>
+      <h3 id="sql-title"></h3>
+      <p id="sql-help"></p>
+      <form id="sql-form">
+        <label for="sql-input" class="visually-hidden" id="sql-label"></label>
+        <textarea id="sql-input" aria-describedby="sql-help" rows="4" maxlength="2000" spellcheck="false" autocomplete="off" required></textarea>
+        <button id="sql-run" type="submit"></button>
+      </form>
+      <p id="sql-message" role="status"></p>
+      <div class="result-table" id="sql-result" role="region" aria-labelledby="sql-title" tabindex="0" hidden></div>
+    </section>
     </div>
   </main>
 </body>
