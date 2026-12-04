@@ -84,7 +84,8 @@ export function usageClient(url, key, load = fetch) {
     async query(token, sql) {
       if (!token) throw new Error("Login required");
       const result = await post("/rest/v1/rpc/admin_query",{sql},token,true);
-      if (!Array.isArray(result?.columns) || !result.columns.every(c => /^[a-z_]+$/.test(c)) ||
+      if (!Array.isArray(result?.columns) || !result.columns.every(c => typeof c === "string" && c.length > 0) ||
+          (result.truncated !== undefined && typeof result.truncated !== "boolean") ||
           !isRows(result.rows) || result.rows.length > 1000) throw new Error("Invalid SQL result");
       return result;
     },
