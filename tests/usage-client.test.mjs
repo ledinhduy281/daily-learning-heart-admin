@@ -33,6 +33,14 @@ test("raw CSV retains field order and escapes JSON, delimiters and spreadsheet f
     "\"snapshot\",\"id\"\r\n\"{\"\"value\"\":\"\"a,b\"\"}\",\"1\"\r\n\"\",\"'  =1+1\"\r\n");
 });
 
+test("advanced SQL retains computed column labels and the truncation flag", async () => {
+  const result = {columns:["?column?","day_1"],rows:[{"?column?":1,day_1:"2026-11-30"}],truncated:true};
+  const client = usageClient(url,key,async () => Response.json(result));
+  assert.deepEqual(await client.query("token","select 1, day as day_1 from usage_pings"),result);
+  result.truncated = "true";
+  await assert.rejects(client.query("token","select 1"),/Invalid SQL result/);
+});
+
 test("usage configuration rejects empty, off-domain, and secret keys", () => {
   assert.equal(usageClient("",""),null);
   assert.equal(usageClient("https://example.supabase.co.evil.example",key),null);

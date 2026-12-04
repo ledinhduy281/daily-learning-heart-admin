@@ -68,13 +68,13 @@ const en = {
 const $ = id => document.getElementById(id);
 const rawCopy = {
   vi:{title:"Dữ liệu thô",table:"Bảng",prev:"Trang trước",next:"Trang sau",csv:"Tải CSV trang này",json:"Tải JSON trang này",
-    sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên hai bảng này, tối đa 1.000 dòng. Hỗ trợ một điều kiện WHERE, ORDER BY và LIMIT.",
+    sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên hai bảng này. Hỗ trợ CTE, JOIN, GROUP BY, hàm cửa sổ và truy vấn con. Tối đa 1.000 dòng.",
     empty:"Không có dòng nào.",loading:"Đang tải…",failed:"Không tải được dữ liệu.",invalid:"Truy vấn không hợp lệ hoặc dùng cú pháp chưa hỗ trợ.",
-    timeout:"Truy vấn quá thời gian.",page:n => `Trang ${n}`,count:n => `${n} dòng`},
+    timeout:"Truy vấn quá thời gian.",truncated:"Đang hiển thị 1.000 dòng đầu tiên.",page:n => `Trang ${n}`,count:n => `${n} dòng`},
   en:{title:"Raw data",table:"Table",prev:"Previous page",next:"Next page",csv:"Download this page as CSV",json:"Download this page as JSON",
-    sql:"SQL console",label:"SQL statement",run:"Run",help:"SELECT only on these two tables, up to 1,000 rows. Supports one WHERE condition, ORDER BY, and LIMIT.",
+    sql:"SQL console",label:"SQL statement",run:"Run",help:"SELECT only on these two tables. Supports CTEs, JOIN, GROUP BY, window functions, and subqueries. Up to 1,000 rows.",
     empty:"No rows.",loading:"Loading…",failed:"Could not load data.",invalid:"Invalid query or unsupported SQL syntax.",
-    timeout:"The query timed out.",page:n => `Page ${n}`,count:n => `${n} rows`}
+    timeout:"The query timed out.",truncated:"Showing the first 1,000 rows.",page:n => `Page ${n}`,count:n => `${n} rows`}
 };
 const client = usageClient(supabaseUrl,supabasePublishableKey);
 const sessionKey = `dlh-usage-session:${supabaseUrl}`;
@@ -136,12 +136,12 @@ function renderRaw() {
   $("raw-message").textContent = rawPending ? t.loading : rawError ? t[rawError] : rawPage ?
     `${t.page(rawOffset/50+1)} · ${rawPage.rows.length ? t.count(rawPage.rows.length) : t.empty}` : "";
   $("sql-message").textContent = sqlPending ? t.loading : sqlError ? t[sqlError] : sqlResult ?
-    sqlResult.rows.length ? t.count(sqlResult.rows.length) : t.empty : "";
+    sqlResult.truncated ? t.truncated : sqlResult.rows.length ? t.count(sqlResult.rows.length) : t.empty : "";
   drawResult("raw-result",rawColumns[rawTables.value],rawPage?.rows);
   drawResult("sql-result",sqlResult?.columns,sqlResult?.rows);
 }
-function dataError(error) {
-  if (error.code === "22023") return "invalid";
+function dataError(error, query = false) {
+  if (error.code === "22023" || (query && /^(22|42)/.test(error.code ?? ""))) return "invalid";
   if (error.code === "57014" || error.name === "TimeoutError") return "timeout";
   return "failed";
 }
@@ -193,7 +193,7 @@ $("sql-form").addEventListener("submit",async event => {
     const result = await client.query(session.accessToken,sqlInput.value);
     if (version === sqlVersion) sqlResult = result;
   } catch (error) {
-    if (version === sqlVersion) sqlError = dataError(error);
+    if (version === sqlVersion) sqlError = dataError(error,true);
   } finally {
     if (version === sqlVersion) {
       sqlPending = false;
