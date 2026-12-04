@@ -112,7 +112,8 @@ begin
     'select "encode"(null, ''hex'')', 'select $content$unsafe$content$', 'select U&''x''',
     'select CAST(1 AS public.fixture_kind)', 'select 1::public.fixture_kind', 'select public.fixture_kind ''ok''',
     'select regclass ''x''', 'select ''x''::regclass', 'select cast(''x'' as regclass)', 'select oid ''1''',
-    'select 1) union select (2', 'select /* unterminated', 'select day,day from usage_pings'
+    'select 1) union select (2', 'select /* unterminated', 'select day,day from usage_pings',
+    'select 1_000', 'select 1.2_3', 'select 1e1_0'
   ] loop
     begin
       perform public.admin_query(stmt);

@@ -100,6 +100,9 @@ begin
         else
           word := substring(tail collate "C" from $re$^(?:[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)$re$);
           if word is not null then
+            if substr(tail,length(word)+1,1) collate "C" ~ '[A-Za-z_]' then
+              raise exception 'Unsupported numeric literal' using errcode = '22023';
+            end if;
             kinds := array_append(kinds,'number');
           else
             word := substring(tail from $re$^(?:::|->>|#>>|->|#>|<=|>=|<>|!=|\|\||@>|<@|\?\||\?&|[?+*/%=<>~.,;:\[\]()-])$re$);
