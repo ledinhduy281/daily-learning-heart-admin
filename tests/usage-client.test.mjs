@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createPkce, readCallback, readEmailCode, resultCsv, usageClient} from "../usage-client.mjs";
+import {createPkce, readCallback, readEmailCode, readEmailCodeDigit, resultCsv, usageClient} from "../usage-client.mjs";
 
 const url = "https://example.supabase.co/";
 const key = "sb_publishable_test";
@@ -104,6 +104,12 @@ test("email code accepts only six digits, including leading zeros and paste sepa
   for (const invalid of ["1234","0123456","012x345","１２３４５６"]) {
     assert.equal(readEmailCode(invalid),null);
   }
+});
+
+test("typing in a filled email code box replaces the digit at either caret position", () => {
+  assert.equal(readEmailCodeDigit("08","8"),"8");
+  assert.equal(readEmailCodeDigit("80","8"),"8");
+  assert.equal(readEmailCodeDigit("",null),"");
 });
 
 test("email OTP verifies a six-character string and returns the same session shape as PKCE", async () => {

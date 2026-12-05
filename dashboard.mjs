@@ -1,7 +1,7 @@
 import {dates, summary, windowDays, workflows} from "./monitor.mjs";
 import {numericChart, publicSeries, sources, statusChart, usageSeries} from "./charts.mjs";
 import {supabaseUrl, supabasePublishableKey} from "./config.mjs";
-import {createPkce, readCallback, readEmailCode, resultCsv, usageClient} from "./usage-client.mjs";
+import {createPkce, readCallback, readEmailCode, readEmailCodeDigit, resultCsv, usageClient} from "./usage-client.mjs";
 
 const vi = {
   heading:"Quản trị", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.",
@@ -459,9 +459,9 @@ function fillEmailCode(value) {
 }
 codeBoxes.forEach((box,index) => {
   box.addEventListener("focus",() => box.select());
-  box.addEventListener("input",() => {
+  box.addEventListener("input",event => {
     if (fillEmailCode(box.value)) return;
-    box.value = box.value.replace(/[^0-9]/g,"").slice(0,1);
+    box.value = readEmailCodeDigit(box.value,event.data);
     if (!box.value) return;
     codeBoxes[index+1]?.focus();
     submitFilledCode();
