@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createPkce, readCallback, resultCsv, usageClient} from "../usage-client.mjs";
+import {createPkce, readCallback, readEmailCode, resultCsv, usageClient} from "../usage-client.mjs";
 
 const url = "https://example.supabase.co/";
 const key = "sb_publishable_test";
@@ -96,6 +96,14 @@ test("magic-link login uses the allowlisted redirect, exchanges PKCE, and refres
   ]);
   assert.deepEqual(requests.map(x => x.headers.Authorization),[undefined,undefined,"Bearer test-access",undefined,"Bearer new-access"]);
   assert.ok(requests.every(x => x.headers.apikey === key && x.cache === "no-store"));
+});
+
+test("email code accepts only six digits, including leading zeros and paste separators", () => {
+  assert.equal(readEmailCode("012345"),"012345");
+  assert.equal(readEmailCode(" 012-345\n"),"012345");
+  for (const invalid of ["1234","0123456","012x345","１２３４５６"]) {
+    assert.equal(readEmailCode(invalid),null);
+  }
 });
 
 test("email OTP verifies a six-character string and returns the same session shape as PKCE", async () => {
