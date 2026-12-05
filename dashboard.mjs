@@ -1,11 +1,13 @@
 import {dates, summary, windowDays, workflows} from "./monitor.mjs";
 import {numericChart, publicSeries, sources, statusChart, usageSeries} from "./charts.mjs";
 import {supabaseUrl, supabasePublishableKey} from "./config.mjs";
-import {createPkce, readCallback, resultCsv, usageClient} from "./usage-client.mjs";
+import {createPkce, readCallback, readEmailCode, readEmailCodeDigit, resultCsv, usageClient} from "./usage-client.mjs";
 
 const vi = {
   heading:"Quản trị", subtitle:"Theo dõi bài học, nguồn dữ liệu và mục tiêu xuất bản.",
   login:"Đăng nhập", loginIntro:"Chỉ chủ tài khoản được phép truy cập. Nhập email để nhận mã đăng nhập.",
+  emailStep:"Bước 1 / 2", codeStep:"Bước 2 / 2", codeTitle:"Nhập mã đăng nhập",
+  codeIntro:"Nhập hoặc dán mã 6 chữ số từ email mới nhất.", digit:index => `Chữ số ${index} / 6`,
   email:"Email", send:"Gửi mã", resend:"Gửi lại mã", wait:seconds => `Gửi lại sau ${seconds} giây`,
   changeEmail:"Đổi email", code:"Mã 6 chữ số", verify:"Xác nhận mã", signOut:"Đăng xuất", light:"Giao diện sáng", dark:"Giao diện tối",
   unconfigured:"Trang quản trị chưa được cấu hình.", checking:"Đang xử lý…",
@@ -40,6 +42,8 @@ const vi = {
 const en = {
   heading:"Admin", subtitle:"Monitor lessons, input sources and publication targets.",
   login:"Sign in", loginIntro:"Owner access only. Enter your email to receive a sign-in code.",
+  emailStep:"Step 1 / 2", codeStep:"Step 2 / 2", codeTitle:"Enter your sign-in code",
+  codeIntro:"Enter or paste the six-digit code from the latest email.", digit:index => `Digit ${index} of 6`,
   email:"Email", send:"Send code", resend:"Resend code", wait:seconds => `Send again in ${seconds}s`,
   changeEmail:"Change email", code:"6-digit code", verify:"Verify code", signOut:"Sign out", light:"Light theme", dark:"Dark theme",
   unconfigured:"The admin site is not configured.", checking:"Working…",
@@ -72,6 +76,7 @@ const en = {
   chartTable:"View data table", chartTableHint:"Open the data table below for values by date."
 };
 const $ = id => document.getElementById(id);
+const codeBoxes = [...$("verify-code").querySelectorAll("input")];
 const rawCopy = {
   vi:{title:"Dữ liệu thô",table:"Bảng",prev:"Trang trước",next:"Trang sau",csv:"Tải CSV trang này",json:"Tải JSON trang này",
     sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên hai bảng này. Hỗ trợ CTE, JOIN, GROUP BY, hàm cửa sổ và truy vấn con. Tối đa 1.000 dòng.",
@@ -294,18 +299,23 @@ function render() {
   $("verify-code").hidden = !pendingOtp;
   $("email").readOnly = Boolean(pendingOtp);
   $("email").disabled = busy;
-  $("email-code").disabled = busy;
+  codeBoxes.forEach((box,index) => {
+    box.disabled = busy;
+    box.setAttribute("aria-label",t.digit(index+1));
+  });
   $("submit-code").disabled = busy;
   $("change-email").hidden = !pendingOtp;
   $("change-email").disabled = busy;
-  $("login-title").textContent = t.login;
-  $("login-intro").textContent = t.loginIntro;
+  $("login-step").textContent = pendingOtp ? t.codeStep : t.emailStep;
+  $("login-title").textContent = pendingOtp ? t.codeTitle : t.login;
+  $("login-intro").textContent = pendingOtp ? t.codeIntro : t.loginIntro;
   $("email-label").textContent = t.email;
   $("code-label").textContent = t.code;
   $("submit-code").textContent = t.verify;
   $("change-email").textContent = t.changeEmail;
   renderSendButton();
   $("login-message").textContent = client ? t[message] || "" : t.unconfigured;
+  $("login-message").toggleAttribute("data-error",["sendError","sendLimited","codeError","loginError"].includes(message));
   if (!session) return;
   renderDashboard(t,history || {});
 }
@@ -432,6 +442,40 @@ $("theme").addEventListener("click",() => {
   localStorage.setItem(themeKey,dark ? "dark" : "light");
   render();
 });
+function clearCode() {
+  codeBoxes.forEach(box => { box.value = ""; });
+}
+function submitFilledCode() {
+  if (pendingOtp && !busy && codeBoxes.every(box => /^[0-9]$/.test(box.value))) {
+    $("verify-code").requestSubmit();
+  }
+}
+function fillEmailCode(value) {
+  const code = readEmailCode(value);
+  if (!code) return false;
+  codeBoxes.forEach((box,index) => { box.value = code[index]; });
+  submitFilledCode();
+  return true;
+}
+codeBoxes.forEach((box,index) => {
+  box.addEventListener("focus",() => box.select());
+  box.addEventListener("input",event => {
+    if (fillEmailCode(box.value)) return;
+    box.value = readEmailCodeDigit(box.value,event.data);
+    if (!box.value) return;
+    codeBoxes[index+1]?.focus();
+    submitFilledCode();
+  });
+  box.addEventListener("paste",event => {
+    if (fillEmailCode(event.clipboardData.getData("text"))) event.preventDefault();
+  });
+  box.addEventListener("keydown",event => {
+    if (event.key !== "Backspace" || box.value || !index) return;
+    event.preventDefault();
+    codeBoxes[index-1].value = "";
+    codeBoxes[index-1].focus();
+  });
+});
 $("request-link").addEventListener("submit",async event => {
   event.preventDefault();
   if (!client || busy || Date.now() < resendAt) return;
@@ -446,7 +490,7 @@ $("request-link").addEventListener("submit",async event => {
     localStorage.setItem(routeKey,selectedTab());
     localStorage.setItem(langKey,lang);
     pendingOtp = {email,verifier};
-    $("email-code").value = "";
+    clearCode();
     startResendCooldown();
     message = "linkSent";
   } catch (error) {
@@ -455,12 +499,12 @@ $("request-link").addEventListener("submit",async event => {
   } finally {
     busy = false;
     render();
-    if (message === "linkSent") $("email-code").focus();
+    if (message === "linkSent") codeBoxes[0].focus();
   }
 });
 $("change-email").addEventListener("click",() => {
   pendingOtp = null;
-  $("email-code").value = "";
+  clearCode();
   message = "";
   render();
   $("email").focus();
@@ -468,8 +512,8 @@ $("change-email").addEventListener("click",() => {
 $("verify-code").addEventListener("submit",async event => {
   event.preventDefault();
   if (!pendingOtp || busy) return;
-  const token = $("email-code").value;
-  if (!/^[0-9]{6}$/.test(token)) return;
+  const token = readEmailCode(codeBoxes.map(box => box.value).join(""));
+  if (!token) return;
   const {email,verifier} = pendingOtp;
   await openSession(async () => {
     const next = await client.verifyOtp(email,token);
@@ -478,11 +522,14 @@ $("verify-code").addEventListener("submit",async event => {
       localStorage.removeItem(routeKey);
     }
     pendingOtp = null;
-    $("email-code").value = "";
+    clearCode();
     $("email").value = "";
     return next;
   },"codeError");
-  if (message === "codeError") $("email-code").select();
+  if (message === "codeError") {
+    clearCode();
+    codeBoxes[0].focus();
+  }
 });
 $("sign-out").addEventListener("click",() => {
   client.signOut(session.accessToken).catch(() => {});

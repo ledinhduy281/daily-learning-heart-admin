@@ -10,6 +10,15 @@ function isPublicKey(key) {
 
 const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 
+export function readEmailCode(value) {
+  const digits = value.replace(/[\s-]/g,"");
+  return /^[0-9]{6}$/.test(digits) ? digits : null;
+}
+
+export function readEmailCodeDigit(value, inserted) {
+  return /^[0-9]$/.test(inserted) ? inserted : value.replace(/[^0-9]/g,"").slice(0,1);
+}
+
 export function resultCsv(columns, rows) {
   const encode = value => {
     let text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);

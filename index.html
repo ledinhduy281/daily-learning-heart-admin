@@ -18,19 +18,36 @@
       <div><p class="eyebrow">DAILY LEARNING HEART</p><h1 id="heading">Quản trị</h1><p id="subtitle"></p></div>
       <div class="actions"><button id="language" type="button">English</button><button id="theme" type="button"></button><button id="sign-out" type="button" hidden></button></div>
     </header>
-    <section id="login">
+    <section id="login" aria-labelledby="login-title">
+      <div class="login-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="4" y="6" width="16" height="12" rx="2"/>
+          <path d="m5 8 7 5 7-5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <p id="login-step" class="eyebrow"></p>
       <h2 id="login-title">Đăng nhập</h2>
       <p id="login-intro"></p>
-      <form id="request-link" class="usage-form" method="post" hidden>
+      <form id="request-link" class="login-form" method="post" hidden>
         <label for="email" id="email-label"></label>
         <input id="email" type="email" autocomplete="email" required>
-        <button id="send-link" type="submit"></button>
-        <button id="change-email" type="button" hidden></button>
+        <div class="actions">
+          <button id="send-link" type="submit"></button>
+          <button id="change-email" type="button" hidden></button>
+        </div>
       </form>
-      <form id="verify-code" class="usage-form" method="post" hidden>
-        <label for="email-code" id="code-label"></label>
-        <input id="email-code" type="text" inputmode="numeric" autocomplete="one-time-code"
-               pattern="[0-9]{6}" maxlength="6" required>
+      <form id="verify-code" class="login-form" method="post" hidden>
+        <fieldset>
+          <legend id="code-label"></legend>
+          <div class="code-boxes">
+            <input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]" required>
+            <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
+            <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
+            <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
+            <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
+            <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
+          </div>
+        </fieldset>
         <button id="submit-code" type="submit"></button>
       </form>
       <p id="login-message" role="status"></p>
