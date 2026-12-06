@@ -255,7 +255,17 @@ async function updateReport(id, status) {
   renderEngagement();
   try {
     await client.setFeedbackStatus(signedIn.accessToken,id,status);
-    if (session === signedIn) await loadEngagement("reports",reportsOffset);
+    if (session === signedIn) {
+      if (rawTables.value === "feedback_reports") {
+        pageVersion++;
+        rawPage = null;
+        rawPending = false;
+        rawError = "";
+        if (selectedTab() === "raw") void loadRaw(rawOffset);
+        else renderRaw();
+      }
+      await loadEngagement("reports",reportsOffset);
+    }
   } catch (error) {
     if (session === signedIn) engagement.reports.error = dataError(error);
   } finally {
