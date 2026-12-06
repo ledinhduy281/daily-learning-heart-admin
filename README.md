@@ -29,9 +29,9 @@ DAU, WAU and MAU count distinct browsers over 1, 7 and 30 days, not people. A br
 
 ## Raw data and SQL
 
-After signing in, open **Raw data** to browse `admin_history` and `usage_pings` (50 rows per page, newest first) and download the current page as CSV or JSON. The SQL console accepts one read-only `SELECT` with CTEs, joins, subqueries, `GROUP BY`, window functions, and `ORDER BY`/`LIMIT`. It shows the first 1,000 rows and flags truncated results. Use distinct aliases for computed columns where needed.
+After signing in, open **Raw data** to browse `admin_history`, `usage_pings`, `lesson_votes`, `feedback_reports`, and `usage_events` (50 rows per page, newest first) and download the current page as CSV or JSON. The SQL console accepts one read-only `SELECT` on these tables with CTEs, joins, subqueries, `GROUP BY`, window functions, and `ORDER BY`/`LIMIT`. It shows the first 1,000 rows and flags truncated results. Use distinct aliases for computed columns where needed.
 
-Only allowlisted aggregate, window, date, JSON, text and numeric functions and `generate_series` are enabled. Casts and typed literals must use unqualified built-in scalar types (smallint, int/integer, bigint, numeric/decimal, real, double precision, text, varchar, boolean, date, time, timestamp, timestamptz, interval, json, jsonb, uuid) or their array types. Comments and single-quoted strings are supported; quoted identifiers, Unicode escape syntax, dollar quotes, and extra statements are not. Built-in casts may expose metadata such as a type's name; the restricted reader cannot read data rows outside the two app tables or read settings via SQL functions. Use the Supabase SQL Editor for broader administrative SQL.
+Only allowlisted aggregate, window, date, JSON, text and numeric functions and `generate_series` are enabled. Casts and typed literals must use unqualified built-in scalar types (smallint, int/integer, bigint, numeric/decimal, real, double precision, text, varchar, boolean, date, time, timestamp, timestamptz, interval, json, jsonb, uuid) or their array types. Comments and single-quoted strings are supported; quoted identifiers, Unicode escape syntax, dollar quotes, and extra statements are not. Built-in casts may expose metadata such as a type's name; the restricted reader cannot read data rows outside the five listed tables or read settings via SQL functions. Use the Supabase SQL Editor for broader administrative SQL.
 
 ```sql
 WITH daily AS (
@@ -46,6 +46,14 @@ Downloads contain private data; keep them out of public issues and PRs.
 PostgREST runs the `STABLE` read RPCs in read-only transactions, including when called with POST. PostgreSQL does not allow a function to set its own transaction to read-only. The SQL RPC declares a 5-second statement timeout; PostgREST applies it at request level when its default timeout-hoisting behavior is enabled. A direct PostgreSQL call uses the caller's statement deadline. The browser stops waiting after 12 seconds.
 
 ## Supabase setup and deployment
+
+### Feedback and behavior rollout
+
+On an existing v2 deployment, use Supabase SQL Editor to run the full [`supabase/feedback-events.sql`](supabase/feedback-events.sql), then rerun the updated [`supabase/admin-query-v2.sql`](supabase/admin-query-v2.sql) to enable schema-qualified queries on the new tables. Run both before deploying the admin and learning app updates. On a new project, finish initial SQL setup in step 1 first, then follow the same order. No new secret is needed.
+
+**Feedback** shows current reactions and 30 days of added or changed votes (removals are not charted). The separate inbox can be filtered by category and status. **Behavior** shows 30 Vietnam days; the quiz funnel counts unique browser–lesson pairs with ordered events, not individual quiz runs. Language and theme shares use recorded switches, not installed preferences. Views are lesson opens, not read completions. No past local-only feedback can be recovered from this integration.
+
+Each browser ID is allowed up to 80 vote operations, five reports, and 300 event rows per Vietnam day. Batches are capped at 20 events. A browser can choose a new ID, so these quotas are not bot protection. Anonymous callers have no read privileges. Reports may contain user-entered text; handle feedback exports privately. Raw rows are retained until deleted by an operator.
 
 1. Sign in to [Supabase](https://supabase.com/dashboard/sign-in) with GitHub and create a project (Free, Singapore, for this deployment). In **SQL Editor → New query**, run [`supabase/schema.sql`](supabase/schema.sql), [`supabase/admin-history.sql`](supabase/admin-history.sql), [`supabase/admin-query.sql`](supabase/admin-query.sql), then [`supabase/admin-query-v2.sql`](supabase/admin-query-v2.sql). For an existing Raw data deployment, run only `supabase/admin-query-v2.sql` before publishing; no new secret is needed. The owner must have a confirmed Auth account with an allowlisted email.
 2. In **Authentication → URL Configuration**, set **Site URL** and add the exact **Redirect URL**: `https://ledinhduy281.github.io/daily-learning-heart-admin/usage.html`. Enable the email provider, disable public sign-ups, and create the allowlisted user with **Auto Confirm User** in **Authentication → Users** if it does not already exist. Set up [email code delivery](#email-code-delivery) below.
@@ -79,7 +87,7 @@ cp index.html "$preview/usage.html"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
 ```
 
-To verify database permissions and idempotency, create an **empty disposable PostgreSQL 16 database** as a local superuser and run `psql -X -d <test_db> -f tests/admin-query-v2.test.sql`. The fixture creates Supabase-style roles and Auth users. **Never run it against production.**
+To verify database permissions and idempotency, create an **empty disposable PostgreSQL 16 database** as a local superuser and run `psql -X -d <test_db> -f tests/feedback-events.test.sql`. This also runs the existing SQL console tests. The fixture creates Supabase-style roles and Auth users. **Never run it against production.**
 
 ## Tiếng Việt
 

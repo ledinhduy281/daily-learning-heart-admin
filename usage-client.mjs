@@ -68,6 +68,10 @@ export function usageClient(url, key, load = fetch) {
     return {accessToken:data.access_token,refreshToken:data.refresh_token,expiresAt:Date.now()+data.expires_in*1000};
   }
   const isRows = rows => Array.isArray(rows) && rows.every(row => row && typeof row === "object" && !Array.isArray(row));
+  async function ownerData(name, token, payload = {}) {
+    if (!token) throw new Error("Login required");
+    return post(`/rest/v1/rpc/${name}`,payload,token,true);
+  }
   return {
     sendLink: (email, redirect, challenge) => post(`/auth/v1/otp?${new URLSearchParams({redirect_to:redirect})}`,
       {email,create_user:false,code_challenge:challenge,code_challenge_method:"s256"}),
@@ -99,6 +103,25 @@ export function usageClient(url, key, load = fetch) {
           (result.truncated !== undefined && typeof result.truncated !== "boolean") ||
           !isRows(result.rows) || result.rows.length > 1000) throw new Error("Invalid SQL result");
       return result;
+    },
+    async feedbackSummary(token) {
+      const data = await ownerData("admin_feedback_summary",token);
+      if (!data?.totals || !isRows(data.lessons) || !isRows(data.daily)) throw new Error("Invalid feedback summary");
+      return data;
+    },
+    async behaviorSummary(token) {
+      const data = await ownerData("admin_behavior_summary",token);
+      if (!data?.quiz || !isRows(data.breakdown) || !isRows(data.lessons) || !isRows(data.daily)) throw new Error("Invalid behavior summary");
+      return data;
+    },
+    async feedbackPage(token, status, reason, offset) {
+      const rows = await ownerData("admin_feedback_page",token,{p_status:status || null,p_reason:reason || null,p_offset:offset});
+      if (!isRows(rows) || rows.length > 51) throw new Error("Invalid feedback page");
+      return {rows:rows.slice(0,50),more:rows.length > 50};
+    },
+    async setFeedbackStatus(token, id, status) {
+      const data = await ownerData("admin_set_feedback_status",token,{p_id:id,p_status:status});
+      if (data?.ok !== true) throw new Error("Could not update report");
     },
     signOut: token => post("/auth/v1/logout?scope=local",{},token)
   };

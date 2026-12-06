@@ -161,3 +161,24 @@ test("private status RPC requires a bearer token and distinguishes denial from a
   await assert.rejects(client.snapshot("owner-token"),/403/);
   await assert.rejects(client.snapshot("owner-token"),/Invalid status snapshot/);
 });
+
+test("engagement RPCs authenticate, filter inbox and bound pages", async () => {
+  const calls = [], feedback = {totals:{likes:1,dislikes:0},daily:[],lessons:[]};
+  const behavior = {quiz:{},daily:[],lessons:[],breakdown:[]};
+  const replies = [feedback,behavior,Array.from({length:51},(_,id) => ({id})),{ok:true}];
+  const client = usageClient(url,key,async (path,options) => {
+    assert.equal(options.headers.Authorization,"Bearer owner");
+    calls.push([path.split("/").at(-1),JSON.parse(options.body)]);
+    return Response.json(replies.shift());
+  });
+  await assert.rejects(client.feedbackSummary(""),/Login required/);
+  assert.deepEqual(await client.feedbackSummary("owner"),feedback);
+  assert.deepEqual(await client.behaviorSummary("owner"),behavior);
+  const page = await client.feedbackPage("owner","new","",50);
+  assert.equal(page.rows.length,50);
+  assert.equal(page.more,true);
+  await client.setFeedbackStatus("owner",7,"done");
+  assert.deepEqual(calls,[["admin_feedback_summary",{}],["admin_behavior_summary",{}],
+    ["admin_feedback_page",{p_status:"new",p_reason:null,p_offset:50}],
+    ["admin_set_feedback_status",{p_id:7,p_status:"done"}]]);
+});

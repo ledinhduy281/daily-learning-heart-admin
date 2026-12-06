@@ -104,4 +104,8 @@ th,td { text-align:left; padding:6px 3px; border-bottom:1px solid var(--color-ha
 .result-table table { table-layout:auto; }
 .result-table th, .result-table td { min-width:5ch; max-width:42ch; vertical-align:top; padding:8px; font-family:var(--font-mono); }
 .result-table td { white-space:pre-wrap; }
+.report-list { display:grid; gap:12px; }
+.report-card { min-width:0; padding:12px; border:1px solid var(--color-hairline); border-radius:var(--rounded-sm); background:var(--color-canvas); overflow-wrap:anywhere; }
+.report-card h4 { margin:0; }
+.report-card p { white-space:pre-wrap; }
 @media(max-width:650px) { .panels { grid-template-columns:1fr; } }

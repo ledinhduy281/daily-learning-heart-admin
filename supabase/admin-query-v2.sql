@@ -205,7 +205,7 @@ begin
       end if;
       if tokens[i+1] = '.' and (
         tokens[i+3] = '.' or
-        (word = 'public' and coalesce(tokens[i+2],'') not in ('admin_history','usage_pings')) or
+        (word = 'public' and coalesce(tokens[i+2],'') not in ('admin_history','usage_pings','lesson_votes','feedback_reports','usage_events')) or
         (word <> 'public' and exists (select 1 from pg_namespace where nspname = word))
       ) then
         raise exception 'Unsupported schema qualification' using errcode = '22023';
@@ -325,7 +325,7 @@ begin
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public'
     and c.relkind in ('r','p','v','m','f')
-    and c.oid not in ('public.admin_history'::regclass,'public.usage_pings'::regclass)
+    and c.relname not in ('admin_history','usage_pings','lesson_votes','feedback_reports','usage_events')
     and pg_catalog.has_any_column_privilege('admin_reader',c.oid,'SELECT');
   if unexpected is not null then
     raise exception 'admin_reader can read unexpected public data objects: %', unexpected;
