@@ -79,11 +79,11 @@ const $ = id => document.getElementById(id);
 const codeBoxes = [...$("verify-code").querySelectorAll("input")];
 const rawCopy = {
   vi:{title:"Dữ liệu thô",table:"Bảng",prev:"Trang trước",next:"Trang sau",csv:"Tải CSV trang này",json:"Tải JSON trang này",
-    sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên hai bảng này. Hỗ trợ CTE, JOIN, GROUP BY, hàm cửa sổ và truy vấn con. Tối đa 1.000 dòng.",
+    sql:"Truy vấn SQL",label:"Câu lệnh SQL",run:"Chạy",help:"Chỉ SELECT trên các bảng trong danh sách. Hỗ trợ CTE, JOIN, GROUP BY, hàm cửa sổ và truy vấn con. Tối đa 1.000 dòng.",
     empty:"Không có dòng nào.",loading:"Đang tải…",failed:"Không tải được dữ liệu.",invalid:"Truy vấn không hợp lệ hoặc dùng cú pháp chưa hỗ trợ.",
     timeout:"Truy vấn quá thời gian.",truncated:"Đang hiển thị 1.000 dòng đầu tiên.",page:n => `Trang ${n}`,count:n => `${n} dòng`},
   en:{title:"Raw data",table:"Table",prev:"Previous page",next:"Next page",csv:"Download this page as CSV",json:"Download this page as JSON",
-    sql:"SQL console",label:"SQL statement",run:"Run",help:"SELECT only on these two tables. Supports CTEs, JOIN, GROUP BY, window functions, and subqueries. Up to 1,000 rows.",
+    sql:"SQL console",label:"SQL statement",run:"Run",help:"SELECT only on the tables in the picker. Supports CTEs, JOIN, GROUP BY, window functions, and subqueries. Up to 1,000 rows.",
     empty:"No rows.",loading:"Loading…",failed:"Could not load data.",invalid:"Invalid query or unsupported SQL syntax.",
     timeout:"The query timed out.",truncated:"Showing the first 1,000 rows.",page:n => `Page ${n}`,count:n => `${n} rows`}
 };
@@ -101,18 +101,50 @@ let dark = (localStorage.getItem(themeKey) ?? (matchMedia("(prefers-color-scheme
 let history = null, totals = null, session = null, refreshTimer, busy = false, message = "";
 let pendingOtp = null, resendAt = 0, resendTimer;
 const placeholder = "—";
-const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage",raw:"raw"};
+const tabs = {overview:"overview",app:"app",sources:"source",workflows:"run",slo:"slo",usage:"usage",feedback:"feedback",behavior:"behavior",raw:"raw"};
 const tabLinks = [...$("tabs").querySelectorAll("a")];
 const labels = ["lesson","evidence"];
 const defaultTab = location.pathname.endsWith("/usage.html") ? "usage" : "overview";
 const selectedTab = () => Object.hasOwn(tabs,location.hash.slice(1)) ? location.hash.slice(1) : defaultTab;
-const rawColumns = {admin_history:["id","snapshot"],usage_pings:["browser_id","day","first_seen"]};
+const rawColumns = {admin_history:["id","snapshot"],usage_pings:["browser_id","day","first_seen"],
+  lesson_votes:["browser_id","lesson_id","vote","updated_at"],
+  feedback_reports:["id","browser_id","lesson_id","reason","message","lang","created_at","status"],
+  usage_events:["id","browser_id","day","event","lesson_id","pillar","tab","value","created_at"]};
 const rawTables = $("raw-table");
 const sqlInput = $("sql-input");
 const sqlExample = "select browser_id, day, first_seen from usage_pings order by day desc limit 50;";
 let rawPage = null, rawOffset = 0, rawError = "", rawPending = false, pageVersion = 0;
 let sqlResult = null, sqlError = "", sqlPending = false, sqlVersion = 0;
 sqlInput.value = sqlExample;
+const engagementCopy = {
+  vi: {
+    feedback:"Phản hồi", behavior:"Hành vi", inbox:"Hộp thư góp ý", status:"Trạng thái", reason:"Lý do", all:"Tất cả",
+    new:"Mới", read:"Đã đọc", done:"Đã xử lý", markRead:"Đánh dấu đã đọc", markDone:"Đánh dấu đã xử lý",
+    accuracy:"Sai lệch số liệu / Guideline", coverage:"Thiếu phiên bản đối chiếu", display:"Hiển thị / Dịch thuật", product:"Cải tiến sản phẩm",
+    likes:"Thích", dislikes:"Không thích", net:"Chênh lệch", ratio:"Tỷ lệ thích", lesson:"Bài học", votes:"Bình chọn theo bài",
+    trend:"Lượt bình chọn mới theo ngày", voteNote:"Đếm lượt thêm hoặc đổi phiếu, không trừ lượt bỏ phiếu.",
+    events:"Sự kiện theo ngày", top:"Bài được mở nhiều nhất", opens:"Lượt mở", today:"Mở bài hôm nay", archive:"Mở bài cũ",
+    home:"Mở tab Trang chủ", quizTab:"Mở tab Quiz", quizOpen:"Quiz: mở", quizAnswer:"Quiz: trả lời câu đầu", quizDone:"Quiz: hoàn thành",
+    quizAccuracy:"Tỷ lệ trả lời đúng", chatOpen:"Mở chat", chatQuestion:"Gửi câu hỏi", search:"Tìm trong kho bài",
+    english:"Chuyển sang tiếng Anh", dark:"Chuyển sang tối",
+    note:"30 ngày theo giờ Việt Nam. Phễu đếm từng cặp trình duyệt–bài; tỷ lệ ngôn ngữ và giao diện tính trên lượt chuyển, không phải số người."
+  },
+  en: {
+    feedback:"Feedback", behavior:"Behavior", inbox:"Feedback inbox", status:"Status", reason:"Reason", all:"All",
+    new:"New", read:"Read", done:"Done", markRead:"Mark read", markDone:"Mark done",
+    accuracy:"Data / guideline accuracy", coverage:"Missing comparison", display:"Display / translation", product:"Product improvement",
+    likes:"Like", dislikes:"Dislike", net:"Net", ratio:"Like share", lesson:"Lesson", votes:"Votes by lesson",
+    trend:"New vote activity by day", voteNote:"Counts votes added or changed, without subtracting removals.",
+    events:"Events by day", top:"Top lessons opened", opens:"Opens", today:"Today's lesson opens", archive:"Archive lesson opens",
+    home:"Home tab opens", quizTab:"Quiz tab opens", quizOpen:"Quiz: opened", quizAnswer:"Quiz: first answer", quizDone:"Quiz: completed",
+    quizAccuracy:"Answer accuracy", chatOpen:"Chat opens", chatQuestion:"Chat questions", search:"Archive searches",
+    english:"Switched to English", dark:"Switched to dark",
+    note:"30 days in Vietnam time. The funnel counts browser–lesson pairs; language and theme shares are based on switches, not people."
+  }
+};
+const reportFilters = {status:["new","read","done"],reason:["accuracy","coverage","display","product"]};
+const engagement = {feedback:{},behavior:{},reports:{}};
+let reportsOffset = 0, statusPending = false;
 
 function drawResult(id, columns, data) {
   const area = $(id);
@@ -137,6 +169,115 @@ function drawResult(id, columns, data) {
   }
   area.append(table);
 }
+function renderEngagement() {
+  const t = engagementCopy[lang], charts = lang === "vi" ? vi : en, copy = rawCopy[lang];
+  const n = new Intl.NumberFormat(lang);
+  const integer = value => n.format(value ?? 0);
+  const ratio = (part,total) => total ? new Intl.NumberFormat(lang,{style:"percent",maximumFractionDigits:1}).format(part/total) : placeholder;
+  const table = (id,headers,values) => drawResult(id,headers,values?.map(row => Object.fromEntries(headers.map((key,i) => [key,row[i]]))));
+  const drawChart = (id,title,daily,keys,names,note) => {
+    $(id).replaceChildren(...(daily?.length > 1 ? [numericChart(title,daily.map(r => r.day),
+      keys.map(key => daily.map(r => r[key])),names,charts,{format:integer,note})] : []));
+  };
+  for (const [id,key] of Object.entries({"feedback-title":"feedback","behavior-title":"behavior","behavior-note":"note",
+    "feedback-lessons-title":"votes","reports-title":"inbox","behavior-lessons-title":"top",
+    "reports-status-label":"status","reports-reason-label":"reason"})) $(id).textContent = t[key];
+  for (const [key,options] of Object.entries(reportFilters)) {
+    const select = $(`reports-${key}`), selected = select.value;
+    select.replaceChildren(...["",...options].map(value => new Option(t[value || "all"],value)));
+    select.value = selected;
+  }
+  for (const [key,state] of Object.entries(engagement)) $(`${key}-message`).textContent = state.error ? copy[state.error] :
+    state.pending ? copy.loading : state.data && key === "reports" ?
+      `${copy.page(reportsOffset/50+1)} · ${state.data.rows.length ? copy.count(state.data.rows.length) : copy.empty}` : "";
+  const feedback = engagement.feedback.data;
+  rows($("feedback-totals"),feedback ? [[t.likes,integer(feedback.totals.likes)],[t.dislikes,integer(feedback.totals.dislikes)]] : []);
+  drawChart("feedback-charts",t.trend,feedback?.daily,["likes","dislikes"],[t.likes,t.dislikes],t.voteNote);
+  table("feedback-lessons",[t.lesson,t.likes,t.dislikes,t.net,t.ratio],feedback?.lessons.map(r =>
+    [r.lesson_id,integer(r.likes),integer(r.dislikes),integer(r.likes-r.dislikes),ratio(r.likes,r.likes+r.dislikes)]));
+  const behavior = engagement.behavior.data;
+  drawChart("behavior-charts",t.events,behavior?.daily,["count"],[t.events]);
+  table("behavior-lessons",[t.lesson,t.opens],behavior?.lessons.map(r => [r.lesson_id,integer(r.count)]));
+  const count = (event, value, tab) => (behavior?.breakdown || []).reduce((sum,r) => sum +
+    (r.event === event && (value === undefined || r.value === value) && (!tab || r.tab === tab) ? r.count : 0),0);
+  rows($("behavior-totals"),behavior ? [
+    [t.today,integer(count("lesson_open",1))],[t.archive,integer(count("lesson_open",0))],
+    [t.home,integer(count("tab_open",undefined,"home"))],[t.quizTab,integer(count("tab_open",undefined,"quiz"))],
+    [t.quizOpen,integer(behavior.quiz.opened)],[t.quizAnswer,integer(behavior.quiz.answered)],[t.quizDone,integer(behavior.quiz.completed)],
+    [t.quizAccuracy,ratio(count("quiz_answer",1),count("quiz_answer"))],[t.chatOpen,integer(count("chat_open"))],
+    [t.chatQuestion,integer(count("chat_question"))],[t.search,integer(count("search"))],
+    [t.english,ratio(count("lang_switch",1),count("lang_switch"))],[t.dark,ratio(count("dark_mode",1),count("dark_mode"))]
+  ] : []);
+  const reports = engagement.reports;
+  $("reports-prev").textContent = copy.prev;
+  $("reports-next").textContent = copy.next;
+  $("reports-prev").disabled = statusPending || reports.pending || reportsOffset === 0;
+  $("reports-next").disabled = statusPending || reports.pending || !reports.data?.more;
+  for (const key of Object.keys(reportFilters)) $(`reports-${key}`).disabled = statusPending;
+  $("reports-list").replaceChildren(...(reports.data?.rows || []).map(report => {
+    const card = Object.assign(document.createElement("article"),{className:"report-card"});
+    const heading = Object.assign(document.createElement("h4"),{textContent:`${t[report.reason]} · ${t[report.status]}`});
+    const timestamp = new Intl.DateTimeFormat(lang,{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"});
+    const metadata = Object.assign(document.createElement("small"),{textContent:
+      `${report.lesson_id} · ${timestamp.format(new Date(report.created_at))} (VN) · ${report.lang.toUpperCase()}`});
+    const message = Object.assign(document.createElement("p"),{textContent:report.message});
+    const actions = Object.assign(document.createElement("div"),{className:"toolbar"});
+    for (const [value,key] of [["read","markRead"],["done","markDone"]]) {
+      if (report.status === value || report.status === "done") continue;
+      const button = Object.assign(document.createElement("button"),{type:"button",textContent:t[key],disabled:statusPending || reports.pending});
+      button.addEventListener("click",() => void updateReport(report.id,value));
+      actions.append(button);
+    }
+    card.append(heading,metadata,message,actions);
+    return card;
+  }));
+}
+async function loadEngagement(key, offset = 0) {
+  if (!session) return;
+  const state = engagement[key] = {pending:true};
+  if (key === "reports") reportsOffset = offset;
+  renderEngagement();
+  try {
+    const token = session.accessToken;
+    state.data = key === "reports" ? await client.feedbackPage(token,$("reports-status").value,$("reports-reason").value,offset)
+      : await client[`${key}Summary`](token);
+  } catch (error) {
+    state.error = dataError(error);
+  } finally {
+    state.pending = false;
+    if (state === engagement[key]) renderEngagement();
+  }
+}
+async function updateReport(id, status) {
+  if (!session || statusPending) return;
+  const signedIn = session;
+  statusPending = true;
+  renderEngagement();
+  try {
+    await client.setFeedbackStatus(signedIn.accessToken,id,status);
+    if (session === signedIn) {
+      if (rawTables.value === "feedback_reports") {
+        pageVersion++;
+        rawPage = null;
+        rawPending = false;
+        rawError = "";
+        if (selectedTab() === "raw") void loadRaw(rawOffset);
+        else renderRaw();
+      }
+      await loadEngagement("reports",reportsOffset);
+    }
+  } catch (error) {
+    if (session === signedIn) engagement.reports.error = dataError(error);
+  } finally {
+    if (session === signedIn) {
+      statusPending = false;
+      renderEngagement();
+    }
+  }
+}
+for (const key of Object.keys(reportFilters)) $(`reports-${key}`).addEventListener("change",() => void loadEngagement("reports"));
+$("reports-prev").addEventListener("click",() => void loadEngagement("reports",reportsOffset-50));
+$("reports-next").addEventListener("click",() => void loadEngagement("reports",reportsOffset+50));
 function renderRaw() {
   const t = rawCopy[lang];
   for (const [id,key] of Object.entries({"raw-title":"title","raw-table-label":"table","raw-prev":"prev","raw-next":"next",
@@ -222,6 +363,11 @@ function route() {
     else link.removeAttribute("aria-current");
   }
   if (activeTab === "raw" && session && !rawPage && !rawPending) void loadRaw(rawOffset);
+  if (session && (activeTab === "feedback" || activeTab === "behavior")) {
+    for (const key of activeTab === "feedback" ? ["feedback","reports"] : ["behavior"]) {
+      if (!engagement[key].data && !engagement[key].pending) void loadEngagement(key);
+    }
+  }
 }
 function rows(el, entries) {
   el.replaceChildren(...entries.map(([key,value]) => {
@@ -324,8 +470,12 @@ function renderDashboard(t, history) {
     $(id).textContent = t[key];
   }
   $("tabs").setAttribute("aria-label",t.heading);
-  tabLinks.forEach(link => { link.textContent = link.hash === "#raw" ? rawCopy[lang].title : t[tabs[link.hash.slice(1)]]; });
+  tabLinks.forEach(link => {
+    const key = link.hash.slice(1);
+    link.textContent = key === "raw" ? rawCopy[lang].title : engagementCopy[lang][key] || t[tabs[key]];
+  });
   renderRaw();
+  renderEngagement();
   $("status-message").hidden = Boolean(history.days);
   $("status-message").textContent = t.noSnapshot;
   const now = new Date();
@@ -398,6 +548,11 @@ function forgetSession(preserveDraft = false) {
   rawPending = sqlPending = false;
   rawError = sqlError = "";
   rawOffset = 0;
+  for (const key of Object.keys(engagement)) engagement[key] = {};
+  reportsOffset = 0;
+  statusPending = false;
+  for (const key of Object.keys(reportFilters)) $(`reports-${key}`).value = "";
+  renderEngagement();
   if (!preserveDraft) sqlInput.value = sqlExample;
   renderRaw();
   for (const el of document.querySelectorAll("#dashboard dl, #dashboard .panels, #history")) el.replaceChildren();
