@@ -77,6 +77,8 @@ Each browser ID is allowed up to 80 vote operations, five reports, and 300 event
 
 ## Local development and checks
 
+For every UI change, start with the matching component in the [main app](https://ledinhduy281.github.io/daily-learning-heart/). Reuse its classes, tokens, typography and spacing instead of inventing variants. Before shipping, compare screenshots side by side at 390, 1280 and 1440px in VI/EN and light/dark; use a mocked owner session for private views.
+
 Use Node.js 22 and Python 3. Stage the same static files as Pages in a preview directory outside the repo. Without an allowlisted local callback and a development Supabase project (or a mock), the preview cannot complete real sign-in. Do not use the production service key for local UI tests.
 
 ```sh

@@ -6,6 +6,34 @@ import {createContext, runInContext} from "node:vm";
 const source = readFileSync(new URL("../dashboard.mjs",import.meta.url),"utf8");
 const fn = name => source.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^}`,"m"))[0];
 
+test("routing shows the matching section and selects its template tab", () => {
+  const sections = {feedback:{},behavior:{}};
+  const tabLinks = Object.keys(sections).map(id => ({
+    hash:`#${id}`,
+    attrs:{},
+    classList:{toggle(name, value) { assert.equal(name,"active"); this.active = value; }},
+    setAttribute(key,value) { this.attrs[key] = value; },
+    removeAttribute(key) { delete this.attrs[key]; }
+  }));
+  const context = createContext({tabLinks,$:id => sections[id]});
+  runInContext(`
+    let activeTab = "feedback";
+    const selectedTab = () => activeTab, session = null;
+    ${fn("route")}
+    route();
+  `,context);
+  assert.equal(tabLinks[0].attrs["aria-current"],"page");
+  assert.equal(tabLinks[0].classList.active,true);
+  assert.equal(sections.feedback.hidden,false);
+  runInContext('activeTab = "behavior"; route()',context);
+  assert.equal(tabLinks[0].attrs["aria-current"],undefined);
+  assert.equal(tabLinks[0].classList.active,false);
+  assert.equal(sections.feedback.hidden,true);
+  assert.equal(tabLinks[1].attrs["aria-current"],"page");
+  assert.equal(tabLinks[1].classList.active,true);
+  assert.equal(sections.behavior.hidden,false);
+});
+
 test("changing a report's status refreshes its cached raw row when returning to Raw data", async () => {
   let databaseStatus = "new", fetched = 0;
   const context = createContext({

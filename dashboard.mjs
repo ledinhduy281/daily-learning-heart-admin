@@ -215,20 +215,22 @@ function renderEngagement() {
   $("reports-next").disabled = statusPending || reports.pending || !reports.data?.more;
   for (const key of Object.keys(reportFilters)) $(`reports-${key}`).disabled = statusPending;
   $("reports-list").replaceChildren(...(reports.data?.rows || []).map(report => {
-    const card = Object.assign(document.createElement("article"),{className:"report-card"});
-    const heading = Object.assign(document.createElement("h4"),{textContent:`${t[report.reason]} · ${t[report.status]}`});
+    const card = Object.assign(document.createElement("article"),{className:"evidence-feed-item"});
+    const heading = Object.assign(document.createElement("h4"),{className:"evidence-feed-title",textContent:t[report.reason]});
     const timestamp = new Intl.DateTimeFormat(lang,{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"});
-    const metadata = Object.assign(document.createElement("small"),{textContent:
-      `${report.lesson_id} · ${timestamp.format(new Date(report.created_at))} (VN) · ${report.lang.toUpperCase()}`});
-    const message = Object.assign(document.createElement("p"),{textContent:report.message});
-    const actions = Object.assign(document.createElement("div"),{className:"toolbar"});
+    const metadata = Object.assign(document.createElement("div"),{className:"evidence-feed-meta"});
+    const status = Object.assign(document.createElement("span"),{className:"evidence-feed-pill",textContent:t[report.status]});
+    metadata.append(status,`${report.lesson_id} · ${timestamp.format(new Date(report.created_at))} (VN) · ${report.lang.toUpperCase()}`);
+    const message = Object.assign(document.createElement("p"),{className:"report-message",textContent:report.message});
+    const actions = Object.assign(document.createElement("div"),{className:"evidence-feed-actions"});
     for (const [value,key] of [["read","markRead"],["done","markDone"]]) {
       if (report.status === value || report.status === "done") continue;
-      const button = Object.assign(document.createElement("button"),{type:"button",textContent:t[key],disabled:statusPending || reports.pending});
+      const button = Object.assign(document.createElement("button"),{className:"btn btn-secondary-outline",type:"button",textContent:t[key],disabled:statusPending || reports.pending});
       button.addEventListener("click",() => void updateReport(report.id,value));
       actions.append(button);
     }
-    card.append(heading,metadata,message,actions);
+    card.append(heading,metadata,message);
+    if (actions.childElementCount) card.append(actions);
     return card;
   }));
 }
@@ -359,6 +361,7 @@ function route() {
   for (const link of tabLinks) {
     const id = link.hash.slice(1);
     $(id).hidden = id !== activeTab;
+    link.classList.toggle("active",id === activeTab);
     if (id === activeTab) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }

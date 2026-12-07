@@ -13,11 +13,20 @@
   <script type="module" src="dashboard.mjs"></script>
 </head>
 <body>
+  <header class="nav-bar-light">
+    <div class="nav-container">
+      <div class="brand-logo">
+        <svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="28" fill="#123c32"/>
+          <path d="M64 98C57 91 28 73 28 52C28 31 51 25 64 43C77 25 100 31 100 52C100 73 71 91 64 98Z" fill="#3ecf8e"/>
+          <path d="M38 63H48L54 55L61 76L69 47L76 63H90" fill="none" stroke="#123c32" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 class="brand-text">Daily Learning Heart <span id="heading" class="brand-tag-briefing">Quản trị</span></h1>
+      </div>
+      <div class="nav-right"><button id="language" class="btn btn-secondary-outline" type="button">English</button><button id="theme" class="btn btn-secondary-outline" type="button"></button><button id="sign-out" class="btn btn-secondary-outline" type="button" hidden></button></div>
+    </div>
+  </header>
   <main>
-    <header>
-      <div><p class="eyebrow">DAILY LEARNING HEART</p><h1 id="heading">Quản trị</h1><p id="subtitle"></p></div>
-      <div class="actions"><button id="language" type="button">English</button><button id="theme" type="button"></button><button id="sign-out" type="button" hidden></button></div>
-    </header>
     <section id="login" aria-labelledby="login-title">
       <div class="login-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -30,10 +39,10 @@
       <p id="login-intro"></p>
       <form id="request-link" class="login-form" method="post" hidden>
         <label for="email" id="email-label"></label>
-        <input id="email" type="email" autocomplete="email" required>
+        <input id="email" class="supa-text-input" type="email" autocomplete="email" required>
         <div class="actions">
-          <button id="send-link" type="submit"></button>
-          <button id="change-email" type="button" hidden></button>
+          <button id="send-link" class="btn btn-primary-green" type="submit"></button>
+          <button id="change-email" class="btn btn-secondary-outline" type="button" hidden></button>
         </div>
       </form>
       <form id="verify-code" class="login-form" method="post" hidden>
@@ -48,14 +57,17 @@
             <input type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]" required>
           </div>
         </fieldset>
-        <button id="submit-code" type="submit"></button>
+        <button id="submit-code" class="btn btn-primary-green" type="submit"></button>
       </form>
       <p id="login-message" role="status"></p>
     </section>
     <div id="dashboard" hidden>
+    <p id="subtitle" class="evidence-feed-status"></p>
     <p id="status-message" role="status" hidden></p>
-    <nav id="tabs">
-      <a href="#overview"></a><a href="#app"></a><a href="#sources"></a><a href="#workflows"></a><a href="#slo"></a><a href="#usage"></a><a href="#feedback"></a><a href="#behavior"></a><a href="#raw"></a>
+    <nav id="tabs" class="lang-segmented-bar">
+      <div class="segmented-control">
+        <a class="segmented-btn" href="#overview"></a><a class="segmented-btn" href="#app"></a><a class="segmented-btn" href="#sources"></a><a class="segmented-btn" href="#workflows"></a><a class="segmented-btn" href="#slo"></a><a class="segmented-btn" href="#usage"></a><a class="segmented-btn" href="#feedback"></a><a class="segmented-btn" href="#behavior"></a><a class="segmented-btn" href="#raw"></a>
+      </div>
     </nav>
     <section id="overview"><h2 id="overview-title"></h2><dl id="overview-data" class="tiles"></dl><div id="overview-charts" class="panels"></div></section>
     <section id="app" hidden><h2 id="app-title"></h2><dl id="app-data"></dl><div id="app-charts" class="panels"></div></section>
@@ -63,38 +75,48 @@
     <section id="workflows" hidden><h2 id="run-title"></h2><dl id="run-data"></dl><div id="workflows-charts" class="panels"></div></section>
     <section id="slo" hidden><h2 id="slo-title"></h2><p id="slo-note"></p><dl id="slo-data"></dl><div id="slo-charts" class="panels"></div><details><summary id="history-title"></summary><table><thead><tr><th id="date-title" scope="col"></th><th id="lesson-title" scope="col"></th><th id="evidence-title" scope="col"></th></tr></thead><tbody id="history"></tbody></table></details></section>
     <section id="usage" hidden><h2 id="usage-title"></h2><p id="usage-note"></p><div id="usage-charts" class="panels"></div></section>
-    <section id="feedback" hidden>
-      <h2 id="feedback-title"></h2>
-      <p id="feedback-message" role="status"></p>
-      <dl id="feedback-totals"></dl>
-      <div id="feedback-charts" class="panels"></div>
-      <h3 id="feedback-lessons-title"></h3>
-      <div class="result-table" id="feedback-lessons" role="region" aria-labelledby="feedback-lessons-title" tabindex="0" hidden></div>
-      <h3 id="reports-title"></h3>
-      <div class="toolbar data-tools">
-        <label for="reports-status" id="reports-status-label"></label><select id="reports-status"></select>
-        <label for="reports-reason" id="reports-reason-label"></label><select id="reports-reason"></select>
-        <button id="reports-prev" type="button"></button><button id="reports-next" type="button"></button>
+    <section id="feedback" class="engagement" hidden>
+      <h2 class="section-block-heading" id="feedback-title"></h2>
+      <p id="feedback-message" class="evidence-feed-status" role="status"></p>
+      <div class="sources-console-card">
+        <dl id="feedback-totals" class="tiles"></dl>
+        <div id="feedback-charts"></div>
+        <h3 class="sources-title-row" id="feedback-lessons-title"></h3>
+        <div class="result-table" id="feedback-lessons" role="region" aria-labelledby="feedback-lessons-title" tabindex="0" hidden></div>
       </div>
-      <p id="reports-message" role="status"></p>
-      <div id="reports-list" class="report-list"></div>
+      <div class="sources-console-card">
+        <h3 class="sources-title-row" id="reports-title"></h3>
+        <div class="evidence-feed-filters">
+          <div class="filter-field"><label for="reports-status" class="form-field-label" id="reports-status-label"></label><select id="reports-status" class="supa-text-input"></select></div>
+          <div class="filter-field"><label for="reports-reason" class="form-field-label" id="reports-reason-label"></label><select id="reports-reason" class="supa-text-input"></select></div>
+        </div>
+        <p id="reports-message" class="evidence-feed-status" role="status"></p>
+        <div id="reports-list" class="evidence-feed-list"></div>
+        <div class="evidence-feed-actions">
+          <button id="reports-prev" class="btn btn-secondary-outline" type="button"></button><button id="reports-next" class="btn btn-secondary-outline" type="button"></button>
+        </div>
+      </div>
     </section>
-    <section id="behavior" hidden>
-      <h2 id="behavior-title"></h2>
-      <p id="behavior-note"></p>
-      <p id="behavior-message" role="status"></p>
-      <div id="behavior-charts" class="panels"></div>
-      <dl id="behavior-totals"></dl>
-      <h3 id="behavior-lessons-title"></h3>
-      <div class="result-table" id="behavior-lessons" role="region" aria-labelledby="behavior-lessons-title" tabindex="0" hidden></div>
+    <section id="behavior" class="engagement" hidden>
+      <h2 class="section-block-heading" id="behavior-title"></h2>
+      <p id="behavior-note" class="evidence-feed-status"></p>
+      <p id="behavior-message" class="evidence-feed-status" role="status"></p>
+      <div class="sources-console-card">
+        <div id="behavior-charts"></div>
+        <dl id="behavior-totals" class="tiles"></dl>
+      </div>
+      <div class="sources-console-card">
+        <h3 class="sources-title-row" id="behavior-lessons-title"></h3>
+        <div class="result-table" id="behavior-lessons" role="region" aria-labelledby="behavior-lessons-title" tabindex="0" hidden></div>
+      </div>
     </section>
     <section id="raw" hidden>
       <h2 id="raw-title"></h2>
       <div class="actions">
-        <label for="raw-table" id="raw-table-label"></label>
-        <select id="raw-table"><option value="admin_history">admin_history</option><option value="usage_pings">usage_pings</option><option value="lesson_votes">lesson_votes</option><option value="feedback_reports">feedback_reports</option><option value="usage_events">usage_events</option></select>
-        <button id="raw-prev" type="button"></button><button id="raw-next" type="button"></button>
-        <button id="raw-csv" type="button"></button><button id="raw-json" type="button"></button>
+        <label for="raw-table" class="form-field-label" id="raw-table-label"></label>
+        <select id="raw-table" class="supa-text-input"><option value="admin_history">admin_history</option><option value="usage_pings">usage_pings</option><option value="lesson_votes">lesson_votes</option><option value="feedback_reports">feedback_reports</option><option value="usage_events">usage_events</option></select>
+        <button id="raw-prev" class="btn btn-secondary-outline" type="button"></button><button id="raw-next" class="btn btn-secondary-outline" type="button"></button>
+        <button id="raw-csv" class="btn btn-secondary-outline" type="button"></button><button id="raw-json" class="btn btn-secondary-outline" type="button"></button>
       </div>
       <p id="raw-message" role="status"></p>
       <div class="result-table" id="raw-result" role="region" aria-labelledby="raw-title" tabindex="0" hidden></div>
@@ -102,8 +124,8 @@
       <p id="sql-help"></p>
       <form id="sql-form">
         <label for="sql-input" class="visually-hidden" id="sql-label"></label>
-        <textarea id="sql-input" aria-describedby="sql-help" rows="4" maxlength="12000" spellcheck="false" autocomplete="off" required></textarea>
-        <button id="sql-run" type="submit"></button>
+        <textarea id="sql-input" class="supa-text-input" aria-describedby="sql-help" rows="4" maxlength="12000" spellcheck="false" autocomplete="off" required></textarea>
+        <button id="sql-run" class="btn btn-primary-green" type="submit"></button>
       </form>
       <p id="sql-message" role="status"></p>
       <div class="result-table" id="sql-result" role="region" aria-labelledby="sql-title" tabindex="0" hidden></div>
