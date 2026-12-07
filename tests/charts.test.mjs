@@ -1,8 +1,30 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {chartRows, publicSeries, usageSeries} from "../charts.mjs";
+import {chartRows, numericChart, publicSeries, statusChart, usageSeries} from "../charts.mjs";
 
 const now = new Date("2026-11-28T12:00:00+07:00");
+test("chart SVGs have the same intrinsic dimensions as their viewBox", t => {
+  const element = () => ({
+    children:[], attrs:{}, style:{setProperty() {}},
+    append(...children) { this.children.push(...children); },
+    get firstChild() { return this.children[0]; },
+    setAttribute(key,value) { this.attrs[key] = String(value); },
+    createTHead:element, createTBody:element, insertRow:element, createCaption:element
+  });
+  globalThis.document = {createElement:element, createElementNS:element};
+  t.after(() => { delete globalThis.document; });
+  const days = ["2026-11-27","2026-11-28"];
+  const charts = [
+    numericChart("Events",days,[[1,2]],["Events"],{}),
+    statusChart("Status",days,[["ok","stale"]],["Status"],{},["ok","stale"])
+  ];
+  for (const chart of charts) {
+    const {viewBox,width,height} = chart.children[1].attrs;
+    assert.equal(width,"440");
+    assert.equal(viewBox,`0 0 ${width} ${height}`);
+  }
+});
+
 test("chart tables include missing data, zeros, and multiple values on the same date", () => {
   const days = ["2026-11-27","2026-11-28"];
   const number = value => value.toFixed(1);

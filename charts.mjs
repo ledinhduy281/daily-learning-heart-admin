@@ -70,7 +70,8 @@ const svgNode = (tag, attrs, label) => {
 };
 function frame(title, height, legend, note) {
   const figure = make("figure","");
-  const svg = svgNode("svg",{viewBox:`0 0 440 ${height}`,role:"img","aria-label":title});
+  const width = 440;
+  const svg = svgNode("svg",{width,height,viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":title});
   figure.append(make("figcaption",title),svg);
   const key = make("div","");
   key.className = "legend";
